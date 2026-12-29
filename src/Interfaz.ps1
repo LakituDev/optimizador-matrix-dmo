@@ -8,7 +8,7 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Optimizador de Matrix DMO" Width="900" Height="770" MinWidth="780" MinHeight="420"
+        Title="Optimizador de Matrix DMO" Width="900" Height="792" MinWidth="780" MinHeight="420"
         WindowStartupLocation="CenterScreen" Background="#14171F" Foreground="#EEF1F6"
         FontFamily="Segoe UI" FontSize="14" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
   <Window.Resources>
@@ -195,11 +195,14 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
 
     <!-- Derecha: ajustes -->
     <DockPanel x:Name="Ajustes" Grid.Column="1">
-      <Border DockPanel.Dock="Bottom" Padding="26,14,26,18" BorderBrush="#262D3B" BorderThickness="0,1,0,0">
-        <DockPanel>
-          <Button x:Name="Restaurar" DockPanel.Dock="Left" Content="Restaurar" Style="{StaticResource Boton}" Margin="0,0,10,0" ToolTip="Vuelve a la configuración que tenías antes de usar el optimizador"/>
-          <Button x:Name="Aplicar" Content="Aplicar" Style="{StaticResource Principal}"/>
-        </DockPanel>
+      <Border DockPanel.Dock="Bottom" Padding="26,14,26,12" BorderBrush="#262D3B" BorderThickness="0,1,0,0">
+        <StackPanel>
+          <DockPanel>
+            <Button x:Name="Restaurar" DockPanel.Dock="Left" Content="Restaurar" Style="{StaticResource Boton}" Margin="0,0,10,0" ToolTip="Vuelve a la configuración que tenías antes de usar el optimizador"/>
+            <Button x:Name="Aplicar" Content="Aplicar" Style="{StaticResource Principal}"/>
+          </DockPanel>
+          <Button x:Name="Fabrica" Content="Dejar de fábrica" Style="{StaticResource Enlace}" Margin="-4,6,0,0" ToolTip="Deja el juego como recién instalado"/>
+        </StackPanel>
       </Border>
       <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
         <StackPanel Margin="26,22,26,8">
@@ -265,7 +268,10 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
       <Border DockPanel.Dock="Bottom" Padding="26,14,26,18" BorderBrush="#262D3B" BorderThickness="0,1,0,0">
         <DockPanel>
           <Button x:Name="Volver" DockPanel.Dock="Left" Content="Volver a los ajustes" Style="{StaticResource Boton}"/>
-          <Button x:Name="Jugar" Content="Abrir Matrix DMO" Style="{StaticResource Principal}" Margin="10,0,0,0"/>
+          <Grid>
+            <Button x:Name="Jugar" Content="Abrir Matrix DMO" Style="{StaticResource Principal}" Margin="10,0,0,0"/>
+            <Button x:Name="Confirmar" Content="Sí, dejar de fábrica" Style="{StaticResource Principal}" Margin="10,0,0,0" Visibility="Collapsed"/>
+          </Grid>
         </DockPanel>
       </Border>
       <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
@@ -300,6 +306,7 @@ function Update-Botones {
     $ui.Aplicar.Content = if (-not $estado.Equipo) { 'Detectando...' } elseif (-not $estado.Exe) { 'Elige la carpeta del juego' }
                           elseif (-not $modo) { 'Elige ventana o pantalla completa' } else { 'Aplicar' }
     $ui.Restaurar.IsEnabled = Test-Path -LiteralPath $ArchivoBackup
+    $ui.Fabrica.IsEnabled = [bool]($estado.Equipo -and $estado.Exe)
     $ui.VSync.IsEnabled = [bool]$ui.Completa.IsChecked
 }
 
@@ -368,11 +375,13 @@ function Set-Perfil([string]$Nombre) {
 
 function Show-Ajustes { $ui.Resultado.Visibility = 'Collapsed'; $ui.Ajustes.Visibility = 'Visible' }
 
-function Show-Resultado([string]$Cabecera, [string]$Texto, [string]$Color = '#EEF1F6', [switch]$Jugar) {
+function Show-Resultado([string]$Cabecera, [string]$Texto, [string]$Color = '#EEF1F6', [switch]$Jugar, [switch]$Confirmar) {
     $ui.Cabecera.Text = $Cabecera
     $ui.Cabecera.Foreground = $Color
     $ui.Texto.Text = $Texto
     $ui.Jugar.Visibility = if ($Jugar -and (Test-Path -LiteralPath (Get-RutaLauncher))) { 'Visible' } else { 'Collapsed' }
+    $ui.Confirmar.Visibility = if ($Confirmar) { 'Visible' } else { 'Collapsed' }
+    $ui.Volver.Content = if ($Confirmar) { 'Cancelar' } else { 'Volver a los ajustes' }
     $ui.Ajustes.Visibility = 'Collapsed'
     $ui.Resultado.Visibility = 'Visible'
     [void]$ui.Volver.Focus()
@@ -493,10 +502,11 @@ $ui.Actualizar.Add_Click({
     finally { $ventana.Cursor = $null; $ui.Actualizar.IsEnabled = $true }
 })
 
+function Start-Juego { Start-Process explorer.exe "`"$(Get-RutaLauncher)`"" }   # igual que con doble clic
+
 $ui.Jugar.Add_Click({
-    # Lo abre el Explorador, igual que con doble clic.
-    Start-Process explorer.exe "`"$(Get-RutaLauncher)`""
-    $ventana.Close()
+    Start-Juego
+    Show-Resultado 'Abriendo Matrix DMO' "Esta ventana se queda abierta. Puedes minimizarla mientras juegas.`n`nPara restaurar o cambiar algo, cierra antes el juego y su launcher."
 })
 
 $ui.Buscar.Add_Click({
@@ -507,6 +517,14 @@ $ui.Buscar.Add_Click({
     if ($d.ShowDialog($ventana)) { Set-Juego $d.FileName; Update-Botones }
 })
 
+function Format-Pasos($Pasos) {
+    $lineas = foreach ($p in $Pasos) {
+        $marca = switch ($p.Estado) { 'ok' { '✔' } 'manual' { '➜' } default { '✖' } }
+        "$marca  $($p.Nombre): $($p.Detalle)"
+    }
+    $lineas -join "`n"
+}
+
 $ui.Aplicar.Add_Click({
     if (Test-JuegoAbierto $estado.Exe) {
         Show-Resultado 'El juego está abierto' 'Cierra el juego y su launcher, vuelve a los ajustes y pulsa Aplicar otra vez.' '#FFC670'
@@ -516,11 +534,7 @@ $ui.Aplicar.Add_Click({
     try {
         $r = $ui.Res.SelectedItem
         $pasos = @(Invoke-Aplicar $estado.Equipo $estado.Exe $r.Ancho $r.Alto ([bool]$ui.Completa.IsChecked) $estado.Fps ([bool]$ui.Nitidez.IsChecked) ([bool]$ui.Energia.IsChecked) ([bool]$ui.VSync.IsChecked) ([bool]$ui.ModoJuego.IsChecked))
-        $lineas = foreach ($p in $pasos) {
-            $marca = switch ($p.Estado) { 'ok' { '✔' } 'manual' { '➜' } default { '✖' } }
-            "$marca  $($p.Nombre): $($p.Detalle)"
-        }
-        $t = $lineas -join "`n"
+        $t = Format-Pasos $pasos
         if ($pasos.Estado -contains 'manual') { $t += "`n`n" + (Get-PasosAmd $estado.Fps) }
         if ($pasos.Estado -contains 'error') { Show-Resultado 'Algo no se pudo aplicar' "$t`n`nLo demás sí quedó guardado." '#FFC670' }
         elseif ($pasos.Estado -contains 'manual') { Show-Resultado 'Falta un paso a mano' $t '#FFC670' -Jugar }
@@ -540,6 +554,35 @@ $ui.Restaurar.Add_Click({
         Show-Resultado 'Restaurado' $t
     } catch { Show-Resultado 'No se pudo restaurar' $_.Exception.Message '#FF8A80' }
     Update-Botones
+})
+
+$ui.Fabrica.Add_Click({
+    Show-Resultado '¿Dejar el juego como recién instalado?' @"
+Matrix DMO quedará con su configuración original:
+•  Imagen: 1024 x 768 en pantalla completa
+•  Gráfica: la que elija Windows
+•  Sin límite de FPS y sin opciones extra
+
+No borra tu cuenta, tus macros ni las opciones de dentro del juego.
+
+Si te arrepientes, pulsa Restaurar: vuelve a lo que tenías antes de usar el optimizador.
+"@ -Confirmar
+})
+
+$ui.Confirmar.Add_Click({
+    if (Test-JuegoAbierto $estado.Exe) {
+        Show-Resultado 'El juego está abierto' 'Cierra el juego y su launcher, vuelve a los ajustes y pulsa Dejar de fábrica otra vez.' '#FFC670'
+        return
+    }
+    $ventana.Cursor = 'Wait'
+    try {
+        $pasos = @(Invoke-Fabrica $estado.Equipo $estado.Exe)
+        $t = Format-Pasos $pasos
+        Update-Extras
+        if ($pasos.Estado -contains 'error') { Show-Resultado 'Algo no se pudo cambiar' "$t`n`nLo demás sí quedó de fábrica." '#FFC670' }
+        else { Show-Resultado 'El juego está de fábrica' $t -Jugar }
+    } catch { Show-Resultado 'No se pudo dejar de fábrica' $_.Exception.Message '#FF8A80' }
+    finally { $ventana.Cursor = $null; Update-Botones }
 })
 
 Update-Botones

@@ -4,7 +4,7 @@ if (-not ('MatrixDmo.Pantalla' -as [type])) {
     Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Nativo.cs')))
 }
 
-$Version        = '0.3.1'
+$Version        = '0.3.2'
 $Repo           = 'https://github.com/LakituDev/optimizador-matrix-dmo'
 $ExeJuego       = 'Jogadores.exe'
 $PerfilNvidia   = 'Matrix DMO'
@@ -226,7 +226,10 @@ function Reset-Limite([string]$Marca, [string]$App, $Antes, $Extras) {
         $n = New-Object MatrixDmo.Nvidia
         try {
             $h = $n.PerfilDeExe($App)
-            if ($h -eq [IntPtr]::Zero) { return }
+            if ($h -eq [IntPtr]::Zero) {
+                if (-not $Antes.Perfil) { return }
+                $h = $n.Crear($PerfilNvidia, $App)   # lo borro "Dejar de fabrica"
+            }
             if (-not $Antes.Perfil -and $n.Nombre($h) -eq $PerfilNvidia) { $n.Borrar($h) }
             else {
                 Set-Valor $n $h ([MatrixDmo.Nvidia]::FPS) $Antes.Fps
@@ -313,6 +316,7 @@ function Get-Aplicado($Equipo, [string]$Exe) {
     # Lo que se aplico la ultima vez, para mostrarlo al volver a abrir. $null si no hay nada aplicado.
     if (-not $Exe -or -not (Test-Path -LiteralPath $ArchivoBackup)) { return $null }
     $b = Get-Content -LiteralPath $ArchivoBackup -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($b.DeFabrica) { return $null }
     $ini = Get-RutaIni $Exe
     if ($b.Exe -ne $Exe -or -not (Test-Path -LiteralPath $ini)) { return $null }
     $t = [IO.File]::ReadAllText($ini)
@@ -326,29 +330,35 @@ function New-Paso([string]$Nombre, [string]$Estado, [string]$Detalle) {
     [pscustomobject]@{ Nombre = $Nombre; Estado = $Estado; Detalle = $Detalle }   # Estado: ok | manual | error
 }
 
-function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$PantallaCompleta, [int]$Fps, [bool]$Nitidez, [bool]$Energia, [bool]$VSync, $ModoJuego = $null) {
-    $app = (Split-Path $Exe -Leaf).ToLower()
-    $ini = Get-RutaIni $Exe
-    $marca = $Equipo.Gpu.Marca
+function Save-Respaldo($B) { $B | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ArchivoBackup -Encoding UTF8 }
 
+function Get-Respaldo([string]$Marca, [string]$Exe, [bool]$DeFabrica) {
     # Guarda el estado original una sola vez; aplicar de nuevo no lo pisa.
     if (-not (Test-Path -LiteralPath $ArchivoBackup)) {
-        $lim = try { Get-LimiteActual $marca $app } catch { [pscustomobject]@{ Fps = -1; Perfil = $false } }
+        $ini = Get-RutaIni $Exe
+        $lim = try { Get-LimiteActual $Marca ((Split-Path $Exe -Leaf).ToLower()) } catch { [pscustomobject]@{ Fps = -1; Perfil = $false } }
         $k = Get-Item $ClaveGpu -ErrorAction SilentlyContinue
         $iniAntes = $null
         if (Test-Path -LiteralPath $ini) { $iniAntes = [Convert]::ToBase64String([IO.File]::ReadAllBytes($ini)) }
         $pref = $null
         if ($k) { $pref = $k.GetValue($Exe, $null) }
         New-Item $CarpetaDatos -ItemType Directory -Force | Out-Null
-        [pscustomobject]@{ Exe = $Exe; Marca = $marca; Limite = $lim; GpuPref = $pref; Ini = $iniAntes; Extras = (Get-Extras $marca $Exe) } |
-            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ArchivoBackup -Encoding UTF8
+        Save-Respaldo ([pscustomobject]@{ Exe = $Exe; Marca = $Marca; Limite = $lim; GpuPref = $pref; Ini = $iniAntes; Extras = (Get-Extras $Marca $Exe) })
     }
     $b = Get-Content -LiteralPath $ArchivoBackup -Raw -Encoding UTF8 | ConvertFrom-Json
-    if (-not $b.Extras) {
-        # Respaldo de la version 0.1, que no tocaba estas opciones: lo que hay ahora es lo original.
-        $b | Add-Member Extras (Get-Extras $marca $Exe) -Force
-        $b | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ArchivoBackup -Encoding UTF8
-    }
+    # Un respaldo de la version 0.1 no trae Extras porque no los tocaba: lo que hay ahora es lo original.
+    if (-not $b.Extras) { $b | Add-Member Extras (Get-Extras $Marca $Exe) -Force }
+    $b | Add-Member DeFabrica $DeFabrica -Force
+    Save-Respaldo $b
+    $b
+}
+
+function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$PantallaCompleta, [int]$Fps, [bool]$Nitidez, [bool]$Energia, [bool]$VSync, $ModoJuego = $null) {
+    $app = (Split-Path $Exe -Leaf).ToLower()
+    $ini = Get-RutaIni $Exe
+    $marca = $Equipo.Gpu.Marca
+
+    $b = Get-Respaldo $marca $Exe $false
 
     try {
         Set-VideoIni $ini $Ancho $Alto $PantallaCompleta
@@ -380,7 +390,7 @@ function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$P
         try {
             if ($null -eq $b.ModoJuego) {
                 $b | Add-Member ModoJuego $antes -Force
-                $b | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ArchivoBackup -Encoding UTF8
+                Save-Respaldo $b
             }
             Set-ModoJuego ([int][bool]$ModoJuego)
             New-Paso 'Modo de juego' 'ok' $(if ($ModoJuego) { 'Activado para todos tus juegos' } else { 'Desactivado para todos tus juegos' })
@@ -395,6 +405,40 @@ function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$P
             if ($VSync) { New-Paso 'VSync' 'ok' 'Activado, solo en Matrix DMO' }
         } catch { New-Paso 'Opciones de NVIDIA' 'error' $_.Exception.Message }
     }
+}
+
+function Invoke-Fabrica($Equipo, [string]$Exe) {
+    # Como recien instalado. El respaldo se conserva, asi que Restaurar tambien deshace esto.
+    $app = (Split-Path $Exe -Leaf).ToLower()
+    $marca = $Equipo.Gpu.Marca
+    $b = Get-Respaldo $marca $Exe $true
+
+    # Los valores con los que el launcher crea VideoSettings.ini la primera vez.
+    try { Set-VideoIni (Get-RutaIni $Exe) 1024 768 $true; New-Paso 'Imagen' 'ok' '1024 x 768 en pantalla completa' }
+    catch { New-Paso 'Imagen' 'error' $_.Exception.Message }
+
+    try {
+        (Get-Item $ClaveGpu -ErrorAction SilentlyContinue) | Remove-ItemProperty -Name $Exe -ErrorAction SilentlyContinue
+        New-Paso 'Gráfica' 'ok' 'La que elija Windows'
+    } catch { New-Paso 'Gráfica' 'error' $_.Exception.Message }
+
+    if ($marca -eq 'AMD') { New-Paso 'Límite de FPS' 'manual' 'Si activaste Radeon Chill, desactívalo en AMD Software' }
+    else {
+        try {
+            if ($marca -eq 'NVIDIA' -or (Get-LimiteActual $marca $app).Fps -ge 0) {
+                Reset-Limite $marca $app ([pscustomobject]@{ Fps = -1; Perfil = $false }) ([pscustomobject]@{ Energia = -1; VSync = -1 })
+            }
+            New-Paso 'Límite de FPS' 'ok' 'Sin límite'
+        } catch { New-Paso 'Límite de FPS' 'error' $_.Exception.Message }
+    }
+
+    try { Set-Capas $Exe $null; New-Paso 'Opciones extra' 'ok' 'Quitadas' }
+    catch { New-Paso 'Opciones extra' 'error' $_.Exception.Message }
+
+    # El Modo de juego es de todo Windows: solo se devuelve si lo cambio este programa.
+    try {
+        if ($null -ne $b.ModoJuego) { Set-ModoJuego $b.ModoJuego; New-Paso 'Modo de juego de Windows' 'ok' 'Como lo tenías' }
+    } catch { New-Paso 'Modo de juego de Windows' 'error' $_.Exception.Message }
 }
 
 function Invoke-Restaurar {
