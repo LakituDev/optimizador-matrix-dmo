@@ -563,7 +563,7 @@ Matrix DMO quedará con su configuración original:
 •  Gráfica: la que elija Windows
 •  Sin límite de FPS y sin opciones extra
 
-No borra tu cuenta, tus macros ni las opciones de dentro del juego.
+No borra tu cuenta ni las opciones de dentro del juego.
 
 Si te arrepientes, pulsa Restaurar: vuelve a lo que tenías antes de usar el optimizador.
 "@ -Confirmar
