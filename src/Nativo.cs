@@ -62,6 +62,15 @@ namespace MatrixDmo {
         }
     }
 
+    // Barra de titulo oscura, a juego con la ventana.
+    public static class Titulo {
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int n);
+        public static void Oscuro(IntPtr h) {
+            int si = 1;
+            if (DwmSetWindowAttribute(h, 20, ref si, 4) != 0) DwmSetWindowAttribute(h, 19, ref si, 4); // 19: Windows 10 antiguo
+        }
+    }
+
     // Busca el ejecutable por carpetas, con limite de profundidad y de tiempo.
     public static class Buscador {
         public static string Buscar(string[] raices, string exe, int profundidad, int msMax) {

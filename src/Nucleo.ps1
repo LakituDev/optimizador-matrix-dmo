@@ -4,6 +4,8 @@ if (-not ('MatrixDmo.Pantalla' -as [type])) {
     Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Nativo.cs')))
 }
 
+$Version        = '0.3.0'
+$Repo           = 'https://github.com/LakituDev/optimizador-matrix-dmo'
 $ExeJuego       = 'Jogadores.exe'
 $PerfilNvidia   = 'Matrix DMO'
 $ClaveGpu       = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
@@ -100,17 +102,31 @@ function Get-Resoluciones($Equipo) {
     @(@($nativa) + @($lista | Where-Object { $_.Texto -ne $nativa.Texto }) | Sort-Object Alto -Descending)
 }
 
+# FPS y alto maximo de imagen para cada nivel de PC (basico, medio, alto).
+$Perfiles = [ordered]@{
+    Ahorro      = @{ Fps = 30, 45, 60; Alto = 800, 1080, 1440 }
+    Equilibrado = @{ Fps = 45, 60, 80; Alto = 900, 1440, 99999 }
+    Calidad     = @{ Fps = 60, 80, 120; Alto = 1080, 99999, 99999 }
+}
+
+function Get-Perfil($Equipo, [string]$Nombre) {
+    $i = (Get-Nivel $Equipo) - 1
+    $fps = $Perfiles[$Nombre].Fps[$i]
+    if ($Equipo.Hz -ge $FpsMin -and $fps -gt $Equipo.Hz) { $fps = $Equipo.Hz }
+    # En pantallas de 60 o 75 Hz, Ahorro quedaria igual que Equilibrado: baja a tres cuartos.
+    if ($Nombre -eq 'Ahorro') { $fps = [math]::Max($FpsMin, [math]::Min($fps, 5 * [math]::Floor((Get-Perfil $Equipo 'Equilibrado').Fps * 0.75 / 5))) }
+    $res = @(Get-Resoluciones $Equipo)
+    $elegida = $res | Where-Object { $_.Alto -le $Perfiles[$Nombre].Alto[$i] } | Select-Object -First 1
+    if (-not $elegida) { $elegida = $res[-1] }
+    [pscustomobject]@{ Nombre = $Nombre; Fps = [int]$fps; Resolucion = $elegida }
+}
+
 function Get-Recomendacion($Equipo) {
     $nivel = Get-Nivel $Equipo
-    $fps = (45, 60, 80)[$nivel - 1]
-    if ($Equipo.Hz -ge $FpsMin -and $fps -gt $Equipo.Hz) { $fps = $Equipo.Hz }
-    $altoMax = (900, 1440, 99999)[$nivel - 1]
-    $res = @(Get-Resoluciones $Equipo)
-    $elegida = $res | Where-Object { $_.Alto -le $altoMax } | Select-Object -First 1
-    if (-not $elegida) { $elegida = $res[-1] }
+    $p = Get-Perfil $Equipo 'Equilibrado'
     [pscustomobject]@{
         Nivel = $nivel; NivelTexto = ('Básico', 'Medio', 'Alto')[$nivel - 1]
-        Fps = [int]$fps; Resolucion = $elegida
+        Fps = $p.Fps; Resolucion = $p.Resolucion
     }
 }
 
@@ -279,6 +295,19 @@ function Set-ExtrasNvidia([string]$App, [bool]$Energia, [bool]$VSync, $Antes) {
 
 # ---------- Aplicar y restaurar ----------
 
+function Get-Aplicado($Equipo, [string]$Exe) {
+    # Lo que se aplico la ultima vez, para mostrarlo al volver a abrir. $null si no hay nada aplicado.
+    if (-not $Exe -or -not (Test-Path -LiteralPath $ArchivoBackup)) { return $null }
+    $b = Get-Content -LiteralPath $ArchivoBackup -Raw -Encoding UTF8 | ConvertFrom-Json
+    $ini = Get-RutaIni $Exe
+    if ($b.Exe -ne $Exe -or -not (Test-Path -LiteralPath $ini)) { return $null }
+    $t = [IO.File]::ReadAllText($ini)
+    $v = @{}
+    foreach ($k in 'Width', 'Height', 'Fullscreen') { $v[$k] = if ($t -match "(?im)^$k[ \t]*=[ \t]*(\d+)") { [int]$Matches[1] } else { 0 } }
+    $fps = try { (Get-LimiteActual $Equipo.Gpu.Marca ((Split-Path $Exe -Leaf).ToLower())).Fps } catch { -1 }
+    [pscustomobject]@{ Texto = "$($v.Width) x $($v.Height)"; Completa = $v.Fullscreen -eq 1; Fps = $fps }
+}
+
 function New-Paso([string]$Nombre, [string]$Estado, [string]$Detalle) {
     [pscustomobject]@{ Nombre = $Nombre; Estado = $Estado; Detalle = $Detalle }   # Estado: ok | manual | error
 }
@@ -360,4 +389,66 @@ function Invoke-Restaurar {
     catch { $fallos += "Imagen nítida: $($_.Exception.Message)" }
     if ($fallos) { throw ($fallos -join "`n") }   # el respaldo se conserva para reintentar
     Remove-Item -LiteralPath $ArchivoBackup
+}
+
+# ---------- Actualizar desde GitHub (solo si se pide) ----------
+
+function Get-UltimaVersion {
+    # GitHub redirige /releases/latest a la pagina de la ultima version publicada.
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $r = [Net.WebRequest]::Create("$Repo/releases/latest")
+    $r.AllowAutoRedirect = $false; $r.Timeout = 10000; $r.UserAgent = 'MatrixDMO-Optimizador'
+    $resp = $r.GetResponse()
+    try { $destino = $resp.Headers['Location'] } finally { $resp.Close() }
+    if ($destino -notmatch '/releases/tag/v(\d+\.\d+\.\d+)$') { throw 'GitHub no devolvió ninguna versión.' }
+    [version]$Matches[1]
+}
+
+function Save-Zip([version]$V, [string]$Archivo) {
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest "$Repo/archive/refs/tags/v$V.zip" -OutFile $Archivo -UseBasicParsing -TimeoutSec 60 -UserAgent 'MatrixDMO-Optimizador'
+}
+
+function Test-Descarga([string]$Carpeta, [version]$V) {
+    foreach ($f in 'Optimizador.cmd', 'src\Interfaz.ps1', 'src\Nucleo.ps1', 'src\Nativo.cs') {
+        if (-not (Test-Path -LiteralPath (Join-Path $Carpeta $f))) { throw "La descarga está incompleta: falta $f." }
+    }
+    foreach ($f in Get-ChildItem -LiteralPath $Carpeta -Recurse -Filter *.ps1) {
+        $errores = $null
+        [void][Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errores)
+        if ($errores) { throw "La descarga está dañada: $($f.Name)." }
+    }
+    # Si el numero no coincide, se ofreceria la misma actualizacion una y otra vez.
+    if ([IO.File]::ReadAllText((Join-Path $Carpeta 'src\Nucleo.ps1')) -notmatch "(?m)^\`$Version\s*=\s*'$([regex]::Escape("$V"))'") {
+        throw "La descarga no corresponde a la versión $V."
+    }
+}
+
+function Install-Version([version]$V, [string]$Destino) {
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) "MatrixDMO-Optimizador-$([guid]::NewGuid().ToString('N'))"
+    try {
+        New-Item "$tmp\antes" -ItemType Directory -Force | Out-Null
+        Save-Zip $V "$tmp\v.zip"
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        try { [IO.Compression.ZipFile]::ExtractToDirectory("$tmp\v.zip", "$tmp\zip") }
+        catch { throw 'La descarga está dañada. Inténtalo otra vez.' }
+        $nuevo = (Get-ChildItem -LiteralPath "$tmp\zip" -Directory | Select-Object -First 1).FullName
+        if (-not $nuevo) { throw 'La descarga está vacía.' }
+        Test-Descarga $nuevo $V
+
+        $rutas = @(Get-ChildItem -LiteralPath $nuevo -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($nuevo.Length + 1) })
+        $previos = @($rutas | Where-Object { Test-Path -LiteralPath (Join-Path $Destino $_) })
+        foreach ($f in $previos) { Copy-Archivo (Join-Path $Destino $f) (Join-Path "$tmp\antes" $f) }
+        try { foreach ($f in $rutas) { Copy-Archivo (Join-Path $nuevo $f) (Join-Path $Destino $f) } }
+        catch {
+            foreach ($f in $previos) { try { Copy-Archivo (Join-Path "$tmp\antes" $f) (Join-Path $Destino $f) } catch { } }
+            throw 'No pude cambiar los archivos, así que sigues con la versión que tenías. Mueve la carpeta al Escritorio e inténtalo otra vez.'
+        }
+    }
+    finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+function Copy-Archivo([string]$De, [string]$A) {
+    New-Item (Split-Path $A) -ItemType Directory -Force | Out-Null
+    Copy-Item -LiteralPath $De -Destination $A -Force
 }
