@@ -1,6 +1,6 @@
 # Optimizador de Matrix DMO
 
-**Versión 0.2.0** (en pruebas)
+**Versión 0.3.0** (en pruebas)
 
 Detecta tu PC y configura **solo Matrix DMO** para que vaya fluido sin gastar de más. Funciona en Windows 10 y 11 con gráficas NVIDIA, AMD e Intel.
 
@@ -10,8 +10,10 @@ Detecta tu PC y configura **solo Matrix DMO** para que vaya fluido sin gastar de
 2. Cierra el juego y su launcher.
 3. Abre `Optimizador.cmd`. Si Windows muestra un aviso, pulsa **Más información → Ejecutar de todas formas**. Aparece porque el archivo viene de internet y no está firmado.
 4. Elige **Ventana** o **Pantalla completa**.
-5. Si quieres, cambia la resolución o los FPS con las flechas.
-6. Pulsa **Aplicar** y abre el juego desde su launcher.
+5. Elige un perfil: **Ahorro**, **Equilibrado** o **Calidad**. Si quieres, cambia la resolución o los FPS a tu gusto.
+6. Pulsa **Aplicar** y luego **Abrir Matrix DMO**.
+
+Para tener la última versión, pulsa **Buscar actualizaciones** dentro del programa. Si hay una nueva, el mismo botón la instala.
 
 ¿No te gusta cómo queda? Cambia los FPS y aplica otra vez, o pulsa **Restaurar** para volver a lo que tenías.
 
@@ -19,13 +21,13 @@ Detecta tu PC y configura **solo Matrix DMO** para que vaya fluido sin gastar de
 
 Manda el componente más flojo entre procesador, memoria y gráfica.
 
-| Nivel | FPS | Resolución |
-|---|---|---|
-| Básico | 45 | Hasta 900 píxeles de alto |
-| Medio | 60 | Hasta 1440 píxeles de alto |
-| Alto | 80 | La nativa de tu pantalla |
+| Nivel de tu PC | Ahorro | Equilibrado (recomendado) | Calidad |
+|---|---|---|---|
+| Básico | 30 FPS, hasta 800 píxeles de alto | 45 FPS, hasta 900 | 60 FPS, hasta 1080 |
+| Medio | 45 FPS, hasta 1080 | 60 FPS, hasta 1440 | 80 FPS, la nativa de tu pantalla |
+| Alto | 60 FPS, hasta 1440 | 80 FPS, la nativa | 120 FPS, la nativa |
 
-Los FPS recomendados nunca superan los Hz de tu pantalla.
+Los perfiles nunca superan los Hz de tu pantalla, y Ahorro siempre queda por debajo de Equilibrado. Si dos salen iguales en tu PC, solo se muestra uno.
 
 ## Opciones extra
 
@@ -58,7 +60,7 @@ En AMD es a mano porque su herramienta para programas solo permite un límite pa
 
 Antes del primer cambio guarda una copia en `%LOCALAPPDATA%\MatrixDMO-Optimizador`. **Restaurar** la usa para dejarlo todo como estaba.
 
-No modifica el ejecutable, no lee la memoria del juego, no se conecta a internet y no queda funcionando después de cerrarlo. Aun así, las reglas las pone cada servidor: si tienes dudas, pregunta a un GM.
+No modifica el ejecutable, no lee la memoria del juego, solo se conecta a internet cuando pulsas **Buscar actualizaciones** (a este repositorio de GitHub) y no queda funcionando después de cerrarlo. Aun así, las reglas las pone cada servidor: si tienes dudas, pregunta a un GM.
 
 ## Si algo falla
 
