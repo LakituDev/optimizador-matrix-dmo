@@ -18,7 +18,7 @@ Para tener la última versión, pulsa **Buscar actualizaciones** dentro del prog
 ¿No te gusta cómo queda? Cambia los FPS y aplica otra vez, o elige una de estas dos opciones:
 
 - **Restaurar** vuelve a lo que tenías antes de usar el optimizador.
-- **Dejar de fábrica** pone el juego como recién instalado: 1024 x 768 en pantalla completa, sin límite de FPS y sin opciones extra. No borra tu cuenta, tus macros ni las opciones de dentro del juego. **Restaurar** también lo deshace.
+- **Dejar de fábrica** pone el juego como recién instalado: 1024 x 768 en pantalla completa, sin límite de FPS y sin opciones extra. No borra tu cuenta ni las opciones de dentro del juego. **Restaurar** también lo deshace.
 
 Para cualquiera de las dos, cierra antes el juego y su launcher.
 
