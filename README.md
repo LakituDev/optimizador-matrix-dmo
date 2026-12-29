@@ -1,0 +1,63 @@
+# Optimizador de Matrix DMO
+
+**Versión 0.1.0** (en pruebas)
+
+Detecta tu PC y configura **solo Matrix DMO** para que vaya fluido sin gastar de más. Funciona en Windows 10 y 11 con gráficas NVIDIA, AMD e Intel.
+
+## Cómo usarlo
+
+1. En GitHub, pulsa **Code → Download ZIP** y extrae el ZIP completo.
+2. Cierra el juego y su launcher.
+3. Abre `Optimizador.cmd`. Si Windows muestra un aviso, pulsa **Más información → Ejecutar de todas formas**. Aparece porque el archivo viene de internet y no está firmado.
+4. Elige **Ventana** o **Pantalla completa**.
+5. Si quieres, cambia la resolución o los FPS con las flechas.
+6. Pulsa **Aplicar** y abre el juego desde su launcher.
+
+¿No te gusta cómo queda? Cambia los FPS y aplica otra vez, o pulsa **Restaurar** para volver a lo que tenías.
+
+## Qué recomienda
+
+Manda el componente más flojo entre procesador, memoria y gráfica.
+
+| Nivel | FPS | Resolución |
+|---|---|---|
+| Básico | 45 | Hasta 900 píxeles de alto |
+| Medio | 60 | Hasta 1440 píxeles de alto |
+| Alto | 80 | La nativa de tu pantalla |
+
+Los FPS recomendados nunca superan los Hz de tu pantalla.
+
+## Qué funciona en cada gráfica
+
+| | NVIDIA | Intel | AMD |
+|---|---|---|---|
+| Resolución y modo de pantalla | Automático | Automático | Automático |
+| Usar la gráfica más potente | Automático | Automático | Automático |
+| Límite de FPS solo para el juego | Automático | Automático* | A mano, con pasos en pantalla |
+
+\* Algunas gráficas Intel antiguas no lo permiten. En ese caso, el programa te avisa.
+
+En AMD es a mano porque su herramienta para programas solo permite un límite para todos los juegos a la vez.
+
+## Qué cambia en tu PC
+
+- `UserData\VideoSettings.ini` del juego: ancho, alto y pantalla completa. Es el archivo donde el launcher guarda esas mismas opciones.
+- La preferencia de gráfica de Windows para `Jogadores.exe`.
+- El límite de FPS de `Jogadores.exe` en el controlador de NVIDIA o Intel.
+
+Antes del primer cambio guarda una copia en `%LOCALAPPDATA%\MatrixDMO-Optimizador`. **Restaurar** la usa para dejarlo todo como estaba.
+
+No modifica el ejecutable, no lee la memoria del juego, no se conecta a internet y no queda funcionando después de cerrarlo. Aun así, las reglas las pone cada servidor: si tienes dudas, pregunta a un GM.
+
+## Si algo falla
+
+- **No encuentra el juego:** pulsa **Cambiar** y elige `Jogadores.exe`.
+- **Pide permisos de administrador:** clic derecho en `Optimizador.cmd` → **Ejecutar como administrador**.
+- **Sigue con tirones:** baja 10 o 15 FPS. Dentro del juego, reduce primero los efectos de otros jugadores y luego las sombras.
+
+Proyecto de fans, sin relación con los creadores del juego.
+
+## Colaboradores
+
+- **Widay**
+- **Claude** (IA de Anthropic)
