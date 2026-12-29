@@ -4,12 +4,13 @@ if (-not ('MatrixDmo.Pantalla' -as [type])) {
     Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Nativo.cs')))
 }
 
-$Version        = '0.3.0'
+$Version        = '0.3.1'
 $Repo           = 'https://github.com/LakituDev/optimizador-matrix-dmo'
 $ExeJuego       = 'Jogadores.exe'
 $PerfilNvidia   = 'Matrix DMO'
 $ClaveGpu       = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
 $ClaveCapas     = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
+$ClaveJuego     = 'HKCU:\Software\Microsoft\GameBar'
 $CarpetaDatos   = Join-Path $env:LOCALAPPDATA 'MatrixDMO-Optimizador'
 $ArchivoBackup  = Join-Path $CarpetaDatos 'respaldo.json'
 $FpsMin = 30
@@ -76,7 +77,6 @@ function Get-Equipo {
         Modos     = [MatrixDmo.Pantalla]::Modos()
         SinCargar = [bool]($bat -and $bat.BatteryStatus -eq 1)
         Escala    = [MatrixDmo.Pantalla]::Escala()
-        ModoJuego = (Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -ErrorAction SilentlyContinue).AutoGameModeEnabled -ne 0   # sin valor = activado
     }
 }
 
@@ -278,6 +278,20 @@ function Set-Nitidez([string]$Exe) {
     Set-Capas $Exe ('~ ' + (($lista + 'HIGHDPIAWARE') -join ' '))
 }
 
+function Get-ModoJuego {
+    # Modo de juego de Windows: 1 activado, 0 apagado, -1 sin valor (activado de fabrica).
+    $v = (Get-ItemProperty $ClaveJuego -ErrorAction SilentlyContinue).AutoGameModeEnabled
+    if ($null -eq $v) { -1 } else { [int]$v }
+}
+
+function Set-ModoJuego([int]$Valor) {
+    if ($Valor -ge 0) {
+        if (-not (Test-Path $ClaveJuego)) { New-Item $ClaveJuego -Force | Out-Null }
+        New-ItemProperty $ClaveJuego -Name AutoGameModeEnabled -Value $Valor -PropertyType DWord -Force | Out-Null
+    }
+    else { Remove-ItemProperty $ClaveJuego -Name AutoGameModeEnabled -ErrorAction SilentlyContinue }
+}
+
 function Set-ExtrasNvidia([string]$App, [bool]$Energia, [bool]$VSync, $Antes) {
     # Lo que no se marca vuelve al valor que tenia antes de usar el optimizador.
     $n = New-Object MatrixDmo.Nvidia
@@ -312,7 +326,7 @@ function New-Paso([string]$Nombre, [string]$Estado, [string]$Detalle) {
     [pscustomobject]@{ Nombre = $Nombre; Estado = $Estado; Detalle = $Detalle }   # Estado: ok | manual | error
 }
 
-function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$PantallaCompleta, [int]$Fps, [bool]$Nitidez, [bool]$Energia, [bool]$VSync) {
+function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$PantallaCompleta, [int]$Fps, [bool]$Nitidez, [bool]$Energia, [bool]$VSync, $ModoJuego = $null) {
     $app = (Split-Path $Exe -Leaf).ToLower()
     $ini = Get-RutaIni $Exe
     $marca = $Equipo.Gpu.Marca
@@ -360,6 +374,19 @@ function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$P
         else { Set-Capas $Exe $b.Extras.Capas }
     } catch { New-Paso 'Imagen nítida' 'error' $_.Exception.Message }
 
+    # Es un ajuste de todo Windows: solo se toca, y se guarda en el respaldo, si de verdad cambia.
+    $antes = Get-ModoJuego
+    if ($null -ne $ModoJuego -and [bool]$ModoJuego -ne ($antes -ne 0)) {
+        try {
+            if ($null -eq $b.ModoJuego) {
+                $b | Add-Member ModoJuego $antes -Force
+                $b | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ArchivoBackup -Encoding UTF8
+            }
+            Set-ModoJuego ([int][bool]$ModoJuego)
+            New-Paso 'Modo de juego' 'ok' $(if ($ModoJuego) { 'Activado para todos tus juegos' } else { 'Desactivado para todos tus juegos' })
+        } catch { New-Paso 'Modo de juego' 'error' $_.Exception.Message }
+    }
+
     if ($marca -eq 'NVIDIA') {
         $VSync = $VSync -and $PantallaCompleta   # en ventana Windows ya evita la imagen cortada
         try {
@@ -387,6 +414,8 @@ function Invoke-Restaurar {
     catch { $fallos += "Límite de FPS: $($_.Exception.Message)" }
     try { if ($b.Extras) { Set-Capas $b.Exe $b.Extras.Capas } }
     catch { $fallos += "Imagen nítida: $($_.Exception.Message)" }
+    try { if ($null -ne $b.ModoJuego) { Set-ModoJuego $b.ModoJuego } }
+    catch { $fallos += "Modo de juego: $($_.Exception.Message)" }
     if ($fallos) { throw ($fallos -join "`n") }   # el respaldo se conserva para reintentar
     Remove-Item -LiteralPath $ArchivoBackup
 }

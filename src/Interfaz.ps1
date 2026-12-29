@@ -8,7 +8,7 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Optimizador de Matrix DMO" Width="900" Height="700" MinWidth="780" MinHeight="420"
+        Title="Optimizador de Matrix DMO" Width="900" Height="770" MinWidth="780" MinHeight="420"
         WindowStartupLocation="CenterScreen" Background="#14171F" Foreground="#EEF1F6"
         FontFamily="Segoe UI" FontSize="14" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
   <Window.Resources>
@@ -243,6 +243,9 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
 
           <StackPanel x:Name="Extras" Visibility="Collapsed">
             <TextBlock Text="Opciones extra" Style="{StaticResource Titulo}"/>
+            <CheckBox x:Name="ModoJuego" Style="{StaticResource Interruptor}" AutomationProperties.Name="Modo de juego de Windows">
+              <StackPanel><TextBlock Text="Modo de juego de Windows"/><TextBlock x:Name="NotaModoJuego" Style="{StaticResource Nota}"/></StackPanel>
+            </CheckBox>
             <CheckBox x:Name="Nitidez" Style="{StaticResource Interruptor}" AutomationProperties.Name="Imagen más nítida">
               <StackPanel><TextBlock Text="Imagen más nítida"/><TextBlock x:Name="NotaNitidez" Style="{StaticResource Nota}"/></StackPanel>
             </CheckBox>
@@ -300,6 +303,14 @@ function Update-Botones {
     $ui.VSync.IsEnabled = [bool]$ui.Completa.IsChecked
 }
 
+function Update-NotaModoJuego {
+    $si = $ui.ModoJuego.IsChecked
+    $ui.NotaModoJuego.Text = if ($si) { 'Da prioridad al juego frente a otros programas. Vale para todos tus juegos.' }
+        elseif ((Get-ModoJuego) -eq 0) { 'Está apagado en tu PC. Actívalo para dar prioridad al juego. Vale para todos tus juegos.' }
+        else { 'Se apagará al pulsar Aplicar. Vale para todos tus juegos.' }
+    $ui.NotaModoJuego.Foreground = if ($si) { '#A3ADBE' } else { '#FFC670' }
+}
+
 function Update-Extras {
     # Muestra solo lo que sirve en este PC, marcado segun lo que ya este puesto.
     $e = $estado.Equipo
@@ -308,7 +319,9 @@ function Update-Extras {
     $nvidia = $e.Gpu -and $e.Gpu.Marca -eq 'NVIDIA'
     $ui.Nitidez.Visibility = if ($escala) { 'Visible' } else { 'Collapsed' }
     $ui.Energia.Visibility = $ui.VSync.Visibility = if ($nvidia) { 'Visible' } else { 'Collapsed' }
-    $ui.Extras.Visibility = if ($escala -or $nvidia) { 'Visible' } else { 'Collapsed' }
+    $ui.Extras.Visibility = 'Visible'
+    $ui.ModoJuego.IsChecked = (Get-ModoJuego) -ne 0
+    Update-NotaModoJuego
     $ui.NotaNitidez.Text = "Tu Windows amplía todo al $($e.Escala) % y eso puede emborronar el juego. Los textos del juego pueden verse más pequeños."
     $ui.Nitidez.IsChecked = $false; $ui.Energia.IsChecked = $false; $ui.VSync.IsChecked = $false
     if (-not $estado.Exe) { return }
@@ -398,7 +411,6 @@ function Set-Equipo($Equipo) {
     if (-not $g) { $avisos += 'No reconozco una gráfica NVIDIA, AMD o Intel, así que no puedo configurar el juego.' }
     elseif ($g.Marca -eq 'AMD') { $avisos += 'Con AMD, el límite de FPS se pone a mano. Al aplicar te doy los pasos.' }
     if ($Equipo.SinCargar) { $avisos += 'Estás usando la batería. Conecta el cargador para jugar más fluido.' }
-    if ($Equipo.ModoJuego -eq $false) { $avisos += 'El Modo de juego de Windows está apagado. Puedes activarlo en Configuración → Juegos.' }
     $ui.Aviso.Text = $avisos -join "`n`n"
     $ui.Aviso.Visibility = if ($avisos) { 'Visible' } else { 'Collapsed' }
 
@@ -437,7 +449,8 @@ $ui.Equilibrado.Add_Checked({ Set-Perfil 'Equilibrado' })
 $ui.Calidad.Add_Checked({ Set-Perfil 'Calidad' })
 $ui.Ventana.Add_Checked({ Update-Botones })
 $ui.Completa.Add_Checked({ Update-Botones })
-$ui.Volver.Add_Click({ Show-Ajustes })
+$ui.Volver.Add_Click({ Update-NotaModoJuego; Show-Ajustes })
+$ui.ModoJuego.Add_Click({ Update-NotaModoJuego })
 $ui.Novedades.Add_Click({ Start-Process "$Repo/releases/latest" })
 
 function Show-Version([string]$Texto, [string]$Color = '#A3ADBE') {
@@ -502,7 +515,7 @@ $ui.Aplicar.Add_Click({
     $ventana.Cursor = 'Wait'
     try {
         $r = $ui.Res.SelectedItem
-        $pasos = @(Invoke-Aplicar $estado.Equipo $estado.Exe $r.Ancho $r.Alto ([bool]$ui.Completa.IsChecked) $estado.Fps ([bool]$ui.Nitidez.IsChecked) ([bool]$ui.Energia.IsChecked) ([bool]$ui.VSync.IsChecked))
+        $pasos = @(Invoke-Aplicar $estado.Equipo $estado.Exe $r.Ancho $r.Alto ([bool]$ui.Completa.IsChecked) $estado.Fps ([bool]$ui.Nitidez.IsChecked) ([bool]$ui.Energia.IsChecked) ([bool]$ui.VSync.IsChecked) ([bool]$ui.ModoJuego.IsChecked))
         $lineas = foreach ($p in $pasos) {
             $marca = switch ($p.Estado) { 'ok' { '✔' } 'manual' { '➜' } default { '✖' } }
             "$marca  $($p.Nombre): $($p.Detalle)"
