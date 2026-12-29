@@ -1,8 +1,8 @@
 # Optimizador de Matrix DMO
 
-**Versión 0.3.0** (en pruebas)
+**Versión 0.3.1** (en pruebas)
 
-Detecta tu PC y configura **solo Matrix DMO** para que vaya fluido sin gastar de más. Funciona en Windows 10 y 11 con gráficas NVIDIA, AMD e Intel.
+Detecta tu PC y configura **Matrix DMO** para que vaya fluido sin gastar de más. Funciona en Windows 10 y 11 con gráficas NVIDIA, AMD e Intel.
 
 ## Cómo usarlo
 
@@ -31,10 +31,11 @@ Los perfiles nunca superan los Hz de tu pantalla, y Ahorro siempre queda por deb
 
 ## Opciones extra
 
-Vienen sin marcar y solo aparecen si sirven en tu PC.
+Cada una aparece solo si sirve en tu PC.
 
 | Opción | Cuándo usarla |
 |---|---|
+| Modo de juego de Windows | Conviene tenerlo activado. Da prioridad al juego frente a otros programas. Vale para todos tus juegos, no solo para Matrix DMO. |
 | Imagen más nítida | Si Windows amplía la pantalla (125 %, 150 %...). Evita que estire la ventana del juego, que así puede verse más nítida. |
 | Máximo rendimiento de la gráfica (NVIDIA) | Solo si notas tirones. Gasta y calienta más. |
 | VSync (NVIDIA) | Solo en pantalla completa, si ves la imagen cortada al moverte. |
@@ -57,6 +58,7 @@ En AMD es a mano porque su herramienta para programas solo permite un límite pa
 - La preferencia de gráfica de Windows para `Jogadores.exe`.
 - El límite de FPS de `Jogadores.exe` en el controlador de NVIDIA o Intel.
 - Si marcas opciones extra: el escalado de Windows (la misma opción de Propiedades → Compatibilidad) y los ajustes de energía y VSync de NVIDIA, solo para `Jogadores.exe`.
+- El Modo de juego de Windows, si cambias su interruptor. Es el único ajuste que afecta a todo el PC.
 
 Antes del primer cambio guarda una copia en `%LOCALAPPDATA%\MatrixDMO-Optimizador`. **Restaurar** la usa para dejarlo todo como estaba.
 
