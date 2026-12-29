@@ -1,0 +1,280 @@
+﻿# Motor: detectar el equipo, recomendar, aplicar y restaurar. Sin interfaz.
+$ErrorActionPreference = 'Stop'
+if (-not ('MatrixDmo.Pantalla' -as [type])) {
+    Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Nativo.cs')))
+}
+
+$ExeJuego       = 'Jogadores.exe'
+$PerfilNvidia   = 'Matrix DMO'
+$ClaveGpu       = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
+$CarpetaDatos   = Join-Path $env:LOCALAPPDATA 'MatrixDMO-Optimizador'
+$ArchivoBackup  = Join-Path $CarpetaDatos 'respaldo.json'
+$FpsMin = 30
+$FpsMax = 240
+
+# ---------- Deteccion ----------
+
+function Get-TipoGpu([string]$Nombre, [string]$Pnp, [double]$VramGB) {
+    $marca = switch -Regex ($Pnp) {
+        'VEN_10DE'      { 'NVIDIA' }
+        'VEN_1002'      { 'AMD' }
+        'VEN_8086'      { 'Intel' }
+        default         { return $null }   # adaptadores virtuales
+    }
+    $integrada = switch ($marca) {
+        'NVIDIA' { $false }
+        'Intel'  { $Nombre -notmatch 'Arc.*\b[AB]\d{3}' }
+        'AMD'    {
+            if ($Nombre -match 'Vega \d+ Graphics|Radeon(\(TM\))?( R\d| HD \d+\w?)? Graphics|Radeon(\(TM\))? \d{3}M\b') { $true }
+            else { $false }
+        }
+    }
+    # Nivel 1 basico, 2 medio, 3 alto
+    $nivel = if (-not $integrada) {
+        if ($VramGB -ge 5.5) { 3 } elseif ($VramGB -ge 2.5) { 2 } else { 1 }
+    }
+    elseif ($marca -eq 'Intel') { if ($Nombre -match 'Iris.*Xe|Arc|^Intel\(R\) Graphics') { 2 } else { 1 } }
+    else { if ($Nombre -match 'Radeon(\(TM\))? (R\d|HD)') { 1 } else { 2 } }
+
+    [pscustomobject]@{ Nombre = $Nombre; Marca = $marca; Integrada = $integrada; VramGB = $VramGB; Nivel = $nivel }
+}
+
+function Get-Gpus {
+    # AdapterRAM se queda en 4 GB: la memoria real esta en el registro del controlador.
+    $vram = @{}
+    Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0*' -ErrorAction SilentlyContinue |
+        ForEach-Object {
+            $v = $_.'HardwareInformation.qwMemorySize'
+            if ($v -and $_.DriverDesc) { $vram[$_.DriverDesc] = [double]$v / 1GB }
+        }
+    foreach ($g in Get-CimInstance Win32_VideoController) {
+        $gb = if ($vram[$g.Name]) { $vram[$g.Name] } else { [double]$g.AdapterRAM / 1GB }
+        Get-TipoGpu $g.Name $g.PNPDeviceID ([math]::Round($gb, 1))
+    }
+}
+
+function Select-GpuJuego($Gpus) {
+    # La que Windows elegira con "alto rendimiento": dedicada antes que integrada.
+    $Gpus | Sort-Object @{ e = 'Integrada' }, @{ e = 'Nivel'; Descending = $true }, @{ e = 'VramGB'; Descending = $true } | Select-Object -First 1
+}
+
+function Get-Equipo {
+    $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+    $gpus = @(Get-Gpus)
+    $p = [MatrixDmo.Pantalla]::Actual()
+    $bat = Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1
+    [pscustomobject]@{
+        Cpu       = ($cpu.Name -replace '\((R|TM)\)', '' -replace '\s+', ' ').Trim()
+        Hilos     = [int]$cpu.NumberOfLogicalProcessors
+        RamGB     = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+        Gpus      = $gpus
+        Gpu       = Select-GpuJuego $gpus
+        Ancho     = $p[0]; Alto = $p[1]; Hz = $p[2]
+        Modos     = [MatrixDmo.Pantalla]::Modos()
+        SinCargar = [bool]($bat -and $bat.BatteryStatus -eq 1)
+    }
+}
+
+# ---------- Recomendacion ----------
+
+function Get-Nivel($Equipo) {
+    $cpu = if ($Equipo.Hilos -ge 12) { 3 } elseif ($Equipo.Hilos -ge 8) { 2 } else { 1 }
+    $ram = if ($Equipo.RamGB -ge 15) { 3 } elseif ($Equipo.RamGB -ge 7) { 2 } else { 1 }
+    $gpu = if ($Equipo.Gpu) { $Equipo.Gpu.Nivel } else { 1 }
+    ($cpu, $ram, $gpu | Measure-Object -Minimum).Minimum   # manda el componente mas flojo
+}
+
+function Get-Resoluciones($Equipo) {
+    # Solo modos que la pantalla admite y con su misma proporcion: no deforman la imagen.
+    $prop = $Equipo.Ancho / $Equipo.Alto
+    $lista = foreach ($m in $Equipo.Modos) {
+        $w, $h = [int[]]($m -split 'x')
+        if ($h -ge 720 -and $h -le $Equipo.Alto -and [math]::Abs($w / $h - $prop) -lt 0.02) {
+            [pscustomobject]@{ Ancho = $w; Alto = $h; Texto = "$w x $h" }
+        }
+    }
+    $nativa = [pscustomobject]@{ Ancho = $Equipo.Ancho; Alto = $Equipo.Alto; Texto = "$($Equipo.Ancho) x $($Equipo.Alto)" }
+    @(@($nativa) + @($lista | Where-Object { $_.Texto -ne $nativa.Texto }) | Sort-Object Alto -Descending)
+}
+
+function Get-Recomendacion($Equipo) {
+    $nivel = Get-Nivel $Equipo
+    $fps = (45, 60, 80)[$nivel - 1]
+    if ($Equipo.Hz -ge $FpsMin -and $fps -gt $Equipo.Hz) { $fps = $Equipo.Hz }
+    $altoMax = (900, 1440, 99999)[$nivel - 1]
+    $res = @(Get-Resoluciones $Equipo)
+    $elegida = $res | Where-Object { $_.Alto -le $altoMax } | Select-Object -First 1
+    if (-not $elegida) { $elegida = $res[-1] }
+    [pscustomobject]@{
+        Nivel = $nivel; NivelTexto = ('Básico', 'Medio', 'Alto')[$nivel - 1]
+        Fps = [int]$fps; Resolucion = $elegida
+    }
+}
+
+# ---------- Juego ----------
+
+function Find-Juego {
+    # 1) si ya tiene preferencia de GPU en Windows, ahi esta la ruta
+    $k = Get-Item $ClaveGpu -ErrorAction SilentlyContinue
+    if ($k) {
+        $r = $k.GetValueNames() | Where-Object { $_ -like "*\$ExeJuego" -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+        if ($r) { return $r }
+    }
+    # 2) carpetas habituales; 3) resto de discos
+    $u = $env:USERPROFILE
+    $cerca = @("$u\Downloads", [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'), "$u\Games")
+    $r = [MatrixDmo.Buscador]::Buscar($cerca, $ExeJuego, 4, 3000)
+    if ($r) { return $r }
+    $discos = [IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady } | ForEach-Object { $_.RootDirectory.FullName }
+    [MatrixDmo.Buscador]::Buscar(@($discos), $ExeJuego, 4, 5000)
+}
+
+function Test-JuegoAbierto([string]$Exe) {
+    $carpeta = Split-Path $Exe
+    if (Get-Process ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue) { return $true }
+    foreach ($p in Get-Process 'Launcher' -ErrorAction SilentlyContinue) {
+        # El launcher corre como administrador y Windows oculta su ruta: en la duda, cuenta como abierto.
+        if (-not $p.Path -or (Split-Path $p.Path) -eq $carpeta) { return $true }
+    }
+    $false
+}
+
+function Get-RutaIni([string]$Exe) { Join-Path (Split-Path $Exe) 'UserData\VideoSettings.ini' }
+
+function Set-VideoIni([string]$Ini, [int]$Ancho, [int]$Alto, [bool]$PantallaCompleta) {
+    $valores = [ordered]@{ Width = $Ancho; Height = $Alto; Fullscreen = [int]$PantallaCompleta }
+    $enc = [Text.Encoding]::Default
+    if (Test-Path -LiteralPath $Ini) { $t = [IO.File]::ReadAllText($Ini, $enc) }
+    else {
+        New-Item (Split-Path $Ini) -ItemType Directory -Force | Out-Null
+        $t = "[Video]`r`nWidth=0`r`nHeight=0`r`nFullscreen=0`r`nRenderer=dx11`r`n"
+    }
+    foreach ($k in $valores.Keys) {
+        $re = "(?im)^$k[ \t]*=[^\r\n]*"
+        if ($t -match $re) { $t = $t -replace $re, "$k=$($valores[$k])" }
+        elseif ($t -match '(?im)^\[Video\]') { $t = $t -replace '(?im)^\[Video\][^\r\n]*', "[Video]`r`n$k=$($valores[$k])" }
+        else { $t = "[Video]`r`n$k=$($valores[$k])`r`n" + $t }
+    }
+    [IO.File]::WriteAllText($Ini, $t, $enc)
+}
+
+# ---------- Limite de FPS segun la marca ----------
+
+function Get-LimiteActual([string]$Marca, [string]$App) {
+    # Fps -1 = sin limite; Perfil = ya existia un perfil NVIDIA para el juego
+    if ($Marca -eq 'NVIDIA') {
+        $n = New-Object MatrixDmo.Nvidia
+        try {
+            $h = $n.PerfilDeExe($App)
+            if ($h -eq [IntPtr]::Zero) { return [pscustomobject]@{ Fps = -1; Perfil = $false } }
+            return [pscustomobject]@{ Fps = $n.LeerFps($h); Perfil = $true }
+        } finally { $n.Dispose() }
+    }
+    if ($Marca -eq 'Intel') {
+        $i = New-Object MatrixDmo.Intel
+        try { return [pscustomobject]@{ Fps = $i.LeerFps($App); Perfil = $false } } finally { $i.Dispose() }
+    }
+    [pscustomobject]@{ Fps = -1; Perfil = $false }
+}
+
+function Set-Limite([string]$Marca, [string]$App, [int]$Fps) {
+    if ($Marca -eq 'NVIDIA') {
+        $n = New-Object MatrixDmo.Nvidia
+        try {
+            $h = $n.PerfilDeExe($App)
+            if ($h -eq [IntPtr]::Zero) { $h = $n.Crear($PerfilNvidia, $App) }
+            $n.PonerFps($h, $Fps); $n.Guardar()
+        } finally { $n.Dispose() }
+    }
+    elseif ($Marca -eq 'Intel') {
+        $i = New-Object MatrixDmo.Intel
+        try {
+            if (-not $i.Compatible) { throw 'Esta gráfica Intel no permite limitar FPS por juego' }
+            $i.PonerFps($App, $Fps)
+        } finally { $i.Dispose() }
+    }
+    # Se vuelve a leer del controlador: solo cuenta si de verdad quedo guardado.
+    $v = (Get-LimiteActual $Marca $App).Fps
+    if ($v -ne $Fps) { throw "El controlador no guardó el límite (leído: $v)" }
+}
+
+function Reset-Limite([string]$Marca, [string]$App, $Antes) {
+    if ($Marca -eq 'NVIDIA') {
+        $n = New-Object MatrixDmo.Nvidia
+        try {
+            $h = $n.PerfilDeExe($App)
+            if ($h -eq [IntPtr]::Zero) { return }
+            if (-not $Antes.Perfil -and $n.Nombre($h) -eq $PerfilNvidia) { $n.Borrar($h) }
+            elseif ($Antes.Fps -ge 0) { $n.PonerFps($h, $Antes.Fps) }
+            else { $n.QuitarFps($h) }
+            $n.Guardar()
+        } finally { $n.Dispose() }
+    }
+    elseif ($Marca -eq 'Intel') {
+        $i = New-Object MatrixDmo.Intel
+        try { if ($Antes.Fps -ge 0) { $i.PonerFps($App, $Antes.Fps) } else { $i.QuitarFps($App) } } finally { $i.Dispose() }
+    }
+}
+
+# ---------- Aplicar y restaurar ----------
+
+function New-Paso([string]$Nombre, [string]$Estado, [string]$Detalle) {
+    [pscustomobject]@{ Nombre = $Nombre; Estado = $Estado; Detalle = $Detalle }   # Estado: ok | manual | error
+}
+
+function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$PantallaCompleta, [int]$Fps) {
+    $app = (Split-Path $Exe -Leaf).ToLower()
+    $ini = Get-RutaIni $Exe
+    $marca = $Equipo.Gpu.Marca
+
+    # Guarda el estado original una sola vez; aplicar de nuevo no lo pisa.
+    if (-not (Test-Path -LiteralPath $ArchivoBackup)) {
+        $lim = try { Get-LimiteActual $marca $app } catch { [pscustomobject]@{ Fps = -1; Perfil = $false } }
+        $k = Get-Item $ClaveGpu -ErrorAction SilentlyContinue
+        $iniAntes = $null
+        if (Test-Path -LiteralPath $ini) { $iniAntes = [Convert]::ToBase64String([IO.File]::ReadAllBytes($ini)) }
+        $pref = $null
+        if ($k) { $pref = $k.GetValue($Exe, $null) }
+        New-Item $CarpetaDatos -ItemType Directory -Force | Out-Null
+        [pscustomobject]@{ Exe = $Exe; Marca = $marca; Limite = $lim; GpuPref = $pref; Ini = $iniAntes } |
+            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ArchivoBackup -Encoding UTF8
+    }
+
+    try {
+        Set-VideoIni $ini $Ancho $Alto $PantallaCompleta
+        $modo = if ($PantallaCompleta) { 'pantalla completa' } else { 'ventana' }
+        New-Paso 'Imagen' 'ok' "$Ancho x $Alto en $modo"
+    } catch { New-Paso 'Imagen' 'error' $_.Exception.Message }
+
+    try {
+        if (-not (Test-Path $ClaveGpu)) { New-Item $ClaveGpu -Force | Out-Null }
+        New-ItemProperty $ClaveGpu -Name $Exe -Value 'GpuPreference=2;' -PropertyType String -Force | Out-Null
+        New-Paso 'Gráfica' 'ok' $Equipo.Gpu.Nombre
+    } catch { New-Paso 'Gráfica' 'error' $_.Exception.Message }
+
+    if ($marca -eq 'AMD') {
+        New-Paso 'Límite de FPS' 'manual' "En AMD se pone a mano: mira los pasos para $Fps FPS"
+    } else {
+        try { Set-Limite $marca $app $Fps; New-Paso 'Límite de FPS' 'ok' "$Fps FPS, solo en Matrix DMO" }
+        catch { New-Paso 'Límite de FPS' 'error' $_.Exception.Message }
+    }
+}
+
+function Invoke-Restaurar {
+    if (-not (Test-Path -LiteralPath $ArchivoBackup)) { throw 'No hay nada que restaurar.' }
+    $b = Get-Content -LiteralPath $ArchivoBackup -Raw -Encoding UTF8 | ConvertFrom-Json
+    $fallos = @()
+    try {
+        $ini = Get-RutaIni $b.Exe
+        if ($b.Ini) { [IO.File]::WriteAllBytes($ini, [Convert]::FromBase64String($b.Ini)) }
+        elseif (Test-Path -LiteralPath $ini) { Remove-Item -LiteralPath $ini }
+    } catch { $fallos += "Imagen: $($_.Exception.Message)" }
+    try {
+        if ($b.GpuPref) { New-ItemProperty $ClaveGpu -Name $b.Exe -Value $b.GpuPref -PropertyType String -Force | Out-Null }
+        else { (Get-Item $ClaveGpu -ErrorAction SilentlyContinue) | Remove-ItemProperty -Name $b.Exe -ErrorAction SilentlyContinue }
+    } catch { $fallos += "Gráfica: $($_.Exception.Message)" }
+    try { Reset-Limite $b.Marca ((Split-Path $b.Exe -Leaf).ToLower()) $b.Limite }
+    catch { $fallos += "Límite de FPS: $($_.Exception.Message)" }
+    if ($fallos) { throw ($fallos -join "`n") }   # el respaldo se conserva para reintentar
+    Remove-Item -LiteralPath $ArchivoBackup
+}
