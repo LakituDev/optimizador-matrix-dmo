@@ -35,6 +35,22 @@ namespace MatrixDmo {
             if (!Leer(-1, out d)) throw new Exception("No se pudo leer la pantalla");
             return new int[] { (int)d.dmPelsWidth, (int)d.dmPelsHeight, (int)d.dmDisplayFrequency };
         }
+        [StructLayout(LayoutKind.Sequential)] struct PUNTO { public int X, Y; }
+        [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(PUNTO p, uint f);
+        [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr m, int tipo, out uint x, out uint y);
+
+        // Escala de Windows en la pantalla principal, en % (100 = sin escalar).
+        public static int Escala() {
+            try {
+                IntPtr antes = SetThreadDpiAwarenessContext((IntPtr)(-4));
+                try {
+                    uint x, y;
+                    if (GetDpiForMonitor(MonitorFromPoint(new PUNTO(), 1), 0, out x, out y) != 0) return 100;
+                    return (int)Math.Round(x * 100 / 96.0);
+                } finally { if (antes != IntPtr.Zero) SetThreadDpiAwarenessContext(antes); }
+            } catch (EntryPointNotFoundException) { return 100; } // Windows 10 anterior a 1607
+        }
         public static string[] Modos() {
             List<string> l = new List<string>();
             DEVMODE d;
@@ -89,7 +105,10 @@ namespace MatrixDmo {
         const int PROFILE = 4116;        // NVDRS_PROFILE_V1
         const int APP = 12296;           // NVDRS_APPLICATION_V1
         const int SETTING = 12320;       // NVDRS_SETTING_V1
-        const uint FRL_FPS = 0x10835002; // Max Frame Rate
+        public const uint FPS = 0x10835002;     // Max Frame Rate
+        public const uint ENERGIA = 0x1057EB71; // Power management mode
+        public const uint VSYNC = 0x00A879CF;   // Vertical sync
+        public const int ENERGIA_MAXIMA = 1, VSYNC_ACTIVADO = 0x47814940;
         const int SETTING_NOT_FOUND = -160, PROFILE_NOT_FOUND = -163, EXE_NOT_FOUND = -166;
 
         IntPtr session;
@@ -162,28 +181,28 @@ namespace MatrixDmo {
         }
         public void Borrar(IntPtr h) { Check(Fn<D2>(0x17093206)(session, h), "DeleteProfile"); }
 
-        // -1 = el perfil no define un limite propio.
-        public int LeerFps(IntPtr h) {
+        // -1 = el perfil no define un valor propio.
+        public int Leer(IntPtr h, uint id) {
             IntPtr s = Zero(SETTING);
             try {
                 Marshal.WriteInt32(s, SETTING | (1 << 16));
-                int r = Fn<DGet>(0x73BF8338)(session, h, FRL_FPS, s);
+                int r = Fn<DGet>(0x73BF8338)(session, h, id, s);
                 if (r == SETTING_NOT_FOUND) return -1;
                 Check(r, "GetSetting");
                 return Marshal.ReadInt32(s, 4108) != 0 ? -1 : Marshal.ReadInt32(s, 8220);
             } finally { Marshal.FreeHGlobal(s); }
         }
-        public void PonerFps(IntPtr h, int fps) {
+        public void Poner(IntPtr h, uint id, int valor) {
             IntPtr s = Zero(SETTING);
             try {
                 Marshal.WriteInt32(s, SETTING | (1 << 16));
-                Marshal.WriteInt32(s, 4100, unchecked((int)FRL_FPS));
-                Marshal.WriteInt32(s, 8220, fps);
+                Marshal.WriteInt32(s, 4100, unchecked((int)id));
+                Marshal.WriteInt32(s, 8220, valor);
                 Check(Fn<D3>(0x577DD202)(session, h, s), "SetSetting");
             } finally { Marshal.FreeHGlobal(s); }
         }
-        public void QuitarFps(IntPtr h) {
-            int r = Fn<DId>(0xE4A26362)(session, h, FRL_FPS);
+        public void Quitar(IntPtr h, uint id) {
+            int r = Fn<DId>(0xE4A26362)(session, h, id);
             if (r != SETTING_NOT_FOUND) Check(r, "DeleteProfileSetting");
         }
     }
