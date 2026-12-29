@@ -7,6 +7,7 @@ if (-not ('MatrixDmo.Pantalla' -as [type])) {
 $ExeJuego       = 'Jogadores.exe'
 $PerfilNvidia   = 'Matrix DMO'
 $ClaveGpu       = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
+$ClaveCapas     = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
 $CarpetaDatos   = Join-Path $env:LOCALAPPDATA 'MatrixDMO-Optimizador'
 $ArchivoBackup  = Join-Path $CarpetaDatos 'respaldo.json'
 $FpsMin = 30
@@ -72,6 +73,8 @@ function Get-Equipo {
         Ancho     = $p[0]; Alto = $p[1]; Hz = $p[2]
         Modos     = [MatrixDmo.Pantalla]::Modos()
         SinCargar = [bool]($bat -and $bat.BatteryStatus -eq 1)
+        Escala    = [MatrixDmo.Pantalla]::Escala()
+        ModoJuego = (Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -ErrorAction SilentlyContinue).AutoGameModeEnabled -ne 0   # sin valor = activado
     }
 }
 
@@ -167,7 +170,7 @@ function Get-LimiteActual([string]$Marca, [string]$App) {
         try {
             $h = $n.PerfilDeExe($App)
             if ($h -eq [IntPtr]::Zero) { return [pscustomobject]@{ Fps = -1; Perfil = $false } }
-            return [pscustomobject]@{ Fps = $n.LeerFps($h); Perfil = $true }
+            return [pscustomobject]@{ Fps = $n.Leer($h, [MatrixDmo.Nvidia]::FPS); Perfil = $true }
         } finally { $n.Dispose() }
     }
     if ($Marca -eq 'Intel') {
@@ -183,7 +186,7 @@ function Set-Limite([string]$Marca, [string]$App, [int]$Fps) {
         try {
             $h = $n.PerfilDeExe($App)
             if ($h -eq [IntPtr]::Zero) { $h = $n.Crear($PerfilNvidia, $App) }
-            $n.PonerFps($h, $Fps); $n.Guardar()
+            $n.Poner($h, [MatrixDmo.Nvidia]::FPS, $Fps); $n.Guardar()
         } finally { $n.Dispose() }
     }
     elseif ($Marca -eq 'Intel') {
@@ -198,15 +201,24 @@ function Set-Limite([string]$Marca, [string]$App, [int]$Fps) {
     if ($v -ne $Fps) { throw "El controlador no guardó el límite (leído: $v)" }
 }
 
-function Reset-Limite([string]$Marca, [string]$App, $Antes) {
+function Set-Valor($N, $H, [uint32]$Id, [int]$Valor) {
+    if ($Valor -ge 0) { $N.Poner($H, $Id, $Valor) } else { $N.Quitar($H, $Id) }   # -1 = sin valor propio
+}
+
+function Reset-Limite([string]$Marca, [string]$App, $Antes, $Extras) {
     if ($Marca -eq 'NVIDIA') {
         $n = New-Object MatrixDmo.Nvidia
         try {
             $h = $n.PerfilDeExe($App)
             if ($h -eq [IntPtr]::Zero) { return }
             if (-not $Antes.Perfil -and $n.Nombre($h) -eq $PerfilNvidia) { $n.Borrar($h) }
-            elseif ($Antes.Fps -ge 0) { $n.PonerFps($h, $Antes.Fps) }
-            else { $n.QuitarFps($h) }
+            else {
+                Set-Valor $n $h ([MatrixDmo.Nvidia]::FPS) $Antes.Fps
+                if ($Extras) {
+                    Set-Valor $n $h ([MatrixDmo.Nvidia]::ENERGIA) $Extras.Energia
+                    Set-Valor $n $h ([MatrixDmo.Nvidia]::VSYNC) $Extras.VSync
+                }
+            }
             $n.Guardar()
         } finally { $n.Dispose() }
     }
@@ -216,13 +228,62 @@ function Reset-Limite([string]$Marca, [string]$App, $Antes) {
     }
 }
 
+# ---------- Opciones extra ----------
+
+function Get-Extras([string]$Marca, [string]$Exe) {
+    # Lo que hay puesto ahora mismo. Capas = opciones de compatibilidad de Windows para el juego.
+    $k = Get-Item $ClaveCapas -ErrorAction SilentlyContinue
+    $r = [pscustomobject]@{ Capas = $null; Energia = -1; VSync = -1 }
+    if ($k) { $r.Capas = $k.GetValue($Exe, $null) }
+    if ($Marca -eq 'NVIDIA') {
+        $n = New-Object MatrixDmo.Nvidia
+        try {
+            $h = $n.PerfilDeExe((Split-Path $Exe -Leaf).ToLower())
+            if ($h -ne [IntPtr]::Zero) {
+                $r.Energia = $n.Leer($h, [MatrixDmo.Nvidia]::ENERGIA)
+                $r.VSync = $n.Leer($h, [MatrixDmo.Nvidia]::VSYNC)
+            }
+        } finally { $n.Dispose() }
+    }
+    $r
+}
+
+function Set-Capas([string]$Exe, $Valor) {
+    if ($Valor) {
+        if (-not (Test-Path $ClaveCapas)) { New-Item $ClaveCapas -Force | Out-Null }
+        New-ItemProperty $ClaveCapas -Name $Exe -Value $Valor -PropertyType String -Force | Out-Null
+    }
+    else { (Get-Item $ClaveCapas -ErrorAction SilentlyContinue) | Remove-ItemProperty -Name $Exe -ErrorAction SilentlyContinue }
+}
+
+function Set-Nitidez([string]$Exe) {
+    # Solo toca lo relativo al escalado; respeta otras opciones de compatibilidad que tenga el juego.
+    $lista = @("$((Get-Extras '' $Exe).Capas)" -split '\s+' | Where-Object { $_ -and $_ -ne '~' -and $_ -notmatch 'DPIAWARE|DPIUNAWARE' })
+    Set-Capas $Exe ('~ ' + (($lista + 'HIGHDPIAWARE') -join ' '))
+}
+
+function Set-ExtrasNvidia([string]$App, [bool]$Energia, [bool]$VSync, $Antes) {
+    # Lo que no se marca vuelve al valor que tenia antes de usar el optimizador.
+    $n = New-Object MatrixDmo.Nvidia
+    try {
+        $h = $n.PerfilDeExe($App)
+        if ($h -eq [IntPtr]::Zero) {
+            if (-not $Energia -and -not $VSync) { return }
+            $h = $n.Crear($PerfilNvidia, $App)
+        }
+        Set-Valor $n $h ([MatrixDmo.Nvidia]::ENERGIA) $(if ($Energia) { [MatrixDmo.Nvidia]::ENERGIA_MAXIMA } else { $Antes.Energia })
+        Set-Valor $n $h ([MatrixDmo.Nvidia]::VSYNC) $(if ($VSync) { [MatrixDmo.Nvidia]::VSYNC_ACTIVADO } else { $Antes.VSync })
+        $n.Guardar()
+    } finally { $n.Dispose() }
+}
+
 # ---------- Aplicar y restaurar ----------
 
 function New-Paso([string]$Nombre, [string]$Estado, [string]$Detalle) {
     [pscustomobject]@{ Nombre = $Nombre; Estado = $Estado; Detalle = $Detalle }   # Estado: ok | manual | error
 }
 
-function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$PantallaCompleta, [int]$Fps) {
+function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$PantallaCompleta, [int]$Fps, [bool]$Nitidez, [bool]$Energia, [bool]$VSync) {
     $app = (Split-Path $Exe -Leaf).ToLower()
     $ini = Get-RutaIni $Exe
     $marca = $Equipo.Gpu.Marca
@@ -236,8 +297,14 @@ function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$P
         $pref = $null
         if ($k) { $pref = $k.GetValue($Exe, $null) }
         New-Item $CarpetaDatos -ItemType Directory -Force | Out-Null
-        [pscustomobject]@{ Exe = $Exe; Marca = $marca; Limite = $lim; GpuPref = $pref; Ini = $iniAntes } |
+        [pscustomobject]@{ Exe = $Exe; Marca = $marca; Limite = $lim; GpuPref = $pref; Ini = $iniAntes; Extras = (Get-Extras $marca $Exe) } |
             ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ArchivoBackup -Encoding UTF8
+    }
+    $b = Get-Content -LiteralPath $ArchivoBackup -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not $b.Extras) {
+        # Respaldo de la version 0.1, que no tocaba estas opciones: lo que hay ahora es lo original.
+        $b | Add-Member Extras (Get-Extras $marca $Exe) -Force
+        $b | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ArchivoBackup -Encoding UTF8
     }
 
     try {
@@ -258,6 +325,20 @@ function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$P
         try { Set-Limite $marca $app $Fps; New-Paso 'Límite de FPS' 'ok' "$Fps FPS, solo en Matrix DMO" }
         catch { New-Paso 'Límite de FPS' 'error' $_.Exception.Message }
     }
+
+    try {
+        if ($Nitidez) { Set-Nitidez $Exe; New-Paso 'Imagen nítida' 'ok' 'Windows ya no estira la ventana del juego' }
+        else { Set-Capas $Exe $b.Extras.Capas }
+    } catch { New-Paso 'Imagen nítida' 'error' $_.Exception.Message }
+
+    if ($marca -eq 'NVIDIA') {
+        $VSync = $VSync -and $PantallaCompleta   # en ventana Windows ya evita la imagen cortada
+        try {
+            Set-ExtrasNvidia $app $Energia $VSync $b.Extras
+            if ($Energia) { New-Paso 'Máximo rendimiento' 'ok' 'Activado, solo en Matrix DMO' }
+            if ($VSync) { New-Paso 'VSync' 'ok' 'Activado, solo en Matrix DMO' }
+        } catch { New-Paso 'Opciones de NVIDIA' 'error' $_.Exception.Message }
+    }
 }
 
 function Invoke-Restaurar {
@@ -273,8 +354,10 @@ function Invoke-Restaurar {
         if ($b.GpuPref) { New-ItemProperty $ClaveGpu -Name $b.Exe -Value $b.GpuPref -PropertyType String -Force | Out-Null }
         else { (Get-Item $ClaveGpu -ErrorAction SilentlyContinue) | Remove-ItemProperty -Name $b.Exe -ErrorAction SilentlyContinue }
     } catch { $fallos += "Gráfica: $($_.Exception.Message)" }
-    try { Reset-Limite $b.Marca ((Split-Path $b.Exe -Leaf).ToLower()) $b.Limite }
+    try { Reset-Limite $b.Marca ((Split-Path $b.Exe -Leaf).ToLower()) $b.Limite $b.Extras }
     catch { $fallos += "Límite de FPS: $($_.Exception.Message)" }
+    try { if ($b.Extras) { Set-Capas $b.Exe $b.Extras.Capas } }
+    catch { $fallos += "Imagen nítida: $($_.Exception.Message)" }
     if ($fallos) { throw ($fallos -join "`n") }   # el respaldo se conserva para reintentar
     Remove-Item -LiteralPath $ArchivoBackup
 }

@@ -38,6 +38,10 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
       <Setter Property="Background" Value="#2A3140"/><Setter Property="Foreground" Value="#EEF1F6"/>
       <Setter Property="BorderBrush" Value="#3A4356"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="14,8"/>
     </Style>
+    <Style TargetType="CheckBox" x:Key="Opcion">
+      <Setter Property="Foreground" Value="#EEF1F6"/><Setter Property="Margin" Value="0,4,0,0"/><Setter Property="Cursor" Value="Hand"/>
+      <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger></Style.Triggers>
+    </Style>
     <Style TargetType="RadioButton" x:Key="Modo" BasedOn="{StaticResource Boton}">
       <Setter Property="Padding" Value="10,14"/>
       <Style.Triggers>
@@ -98,6 +102,22 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
       </StackPanel>
     </Border>
 
+    <Border x:Name="Extras" Style="{StaticResource Tarjeta}" Visibility="Collapsed">
+      <StackPanel>
+        <TextBlock Text="Opciones extra" Style="{StaticResource Titulo}" Margin="0,0,0,3"/>
+        <StackPanel x:Name="ZonaNitidez">
+          <CheckBox x:Name="Nitidez" Content="Imagen más nítida" Style="{StaticResource Opcion}"/>
+          <TextBlock x:Name="NotaNitidez" Style="{StaticResource Nota}" Margin="22,1,0,4"/>
+        </StackPanel>
+        <StackPanel x:Name="ZonaNvidia">
+          <CheckBox x:Name="Energia" Content="Máximo rendimiento de la gráfica" Style="{StaticResource Opcion}"/>
+          <TextBlock Style="{StaticResource Nota}" Margin="22,1,0,4" Text="Solo si notas tirones. Gasta y calienta más."/>
+          <CheckBox x:Name="VSync" Content="VSync, evita la imagen cortada" Style="{StaticResource Opcion}"/>
+          <TextBlock Style="{StaticResource Nota}" Margin="22,1,0,0" Text="Solo en pantalla completa. En ventana no hace falta."/>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
     <Border x:Name="Resultado" Style="{StaticResource Tarjeta}" Visibility="Collapsed">
       <TextBlock x:Name="Texto" TextWrapping="Wrap" LineHeight="21"/>
     </Border>
@@ -114,7 +134,7 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
 $ventana = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $xaml))
 $ventana.MaxHeight = [Windows.SystemParameters]::WorkArea.Height
 $ui = @{}
-foreach ($n in 'Nivel','Specs','Aviso','Buscar','Ruta','Ventana','Completa','Res','Menos','Mas','Fps','Consejo','Resultado','Texto','Restaurar','Aplicar') {
+foreach ($n in 'Nivel','Specs','Aviso','Buscar','Ruta','Ventana','Completa','Res','Menos','Mas','Fps','Consejo','Extras','ZonaNitidez','Nitidez','NotaNitidez','ZonaNvidia','Energia','VSync','Resultado','Texto','Restaurar','Aplicar') {
     $ui[$n] = $ventana.FindName($n)
 }
 $estado = @{ Equipo = $null; Rec = $null; Exe = $null; Fps = 60 }
@@ -125,6 +145,27 @@ function Update-Botones {
     $ui.Aplicar.Content = if ($estado.Equipo -and -not $estado.Exe) { 'Elige la carpeta del juego' }
                           elseif (-not $modo) { 'Elige ventana o pantalla completa' } else { 'Aplicar' }
     $ui.Restaurar.IsEnabled = Test-Path -LiteralPath $ArchivoBackup
+    $ui.VSync.IsEnabled = [bool]$ui.Completa.IsChecked
+}
+
+function Update-Extras {
+    # Muestra solo lo que sirve en este PC, marcado segun lo que ya este puesto.
+    $e = $estado.Equipo
+    if (-not $e) { return }
+    $escala = $e.Escala -gt 100
+    $nvidia = $e.Gpu -and $e.Gpu.Marca -eq 'NVIDIA'
+    $ui.ZonaNitidez.Visibility = if ($escala) { 'Visible' } else { 'Collapsed' }
+    $ui.ZonaNvidia.Visibility = if ($nvidia) { 'Visible' } else { 'Collapsed' }
+    $ui.Extras.Visibility = if ($escala -or $nvidia) { 'Visible' } else { 'Collapsed' }
+    $ui.NotaNitidez.Text = "Tu Windows amplía todo al $($e.Escala) % y eso puede emborronar el juego. Los textos del juego pueden verse más pequeños."
+    $ui.Nitidez.IsChecked = $false; $ui.Energia.IsChecked = $false; $ui.VSync.IsChecked = $false
+    if (-not $estado.Exe) { return }
+    try {
+        $x = Get-Extras $(if ($nvidia) { 'NVIDIA' }) $estado.Exe
+        $ui.Nitidez.IsChecked = $escala -and "$($x.Capas)" -match '\bHIGHDPIAWARE\b'
+        $ui.Energia.IsChecked = $x.Energia -eq [MatrixDmo.Nvidia]::ENERGIA_MAXIMA
+        $ui.VSync.IsChecked = $x.VSync -eq [MatrixDmo.Nvidia]::VSYNC_ACTIVADO
+    } catch { }   # si el controlador no responde, se quedan sin marcar
 }
 
 function Set-Fps([int]$Valor) {
@@ -148,6 +189,7 @@ function Show-Resultado([string]$Texto, [string]$Color = '#EEF1F6') {
 function Set-Juego([string]$Exe) {
     $estado.Exe = $Exe
     $ui.Ruta.Text = if ($Exe) { Split-Path $Exe } else { "No lo encontré. Pulsa «Cambiar» y elige $ExeJuego." }
+    Update-Extras
 }
 
 function Set-Equipo($Equipo) {
@@ -163,12 +205,14 @@ function Set-Equipo($Equipo) {
     if (-not $g) { $avisos += 'No reconozco una gráfica NVIDIA, AMD o Intel, así que no puedo configurar el juego.' }
     elseif ($g.Marca -eq 'AMD') { $avisos += 'Con AMD, el límite de FPS se pone a mano. Al aplicar te doy los pasos.' }
     if ($Equipo.SinCargar) { $avisos += 'Estás usando la batería. Conecta el cargador para jugar más fluido.' }
+    if ($Equipo.ModoJuego -eq $false) { $avisos += 'El Modo de juego de Windows está apagado. Puedes activarlo en Configuración → Juegos.' }
     $ui.Aviso.Text = $avisos -join "`n"
     $ui.Aviso.Visibility = if ($avisos) { 'Visible' } else { 'Collapsed' }
 
     $ui.Res.ItemsSource = @(Get-Resoluciones $Equipo)
     $ui.Res.SelectedItem = $ui.Res.ItemsSource | Where-Object { $_.Texto -eq $estado.Rec.Resolucion.Texto } | Select-Object -First 1
     Set-Fps $estado.Rec.Fps
+    Update-Extras
 }
 
 function Get-PasosAmd([int]$Fps) {
@@ -202,7 +246,7 @@ $ui.Aplicar.Add_Click({
     $ventana.Cursor = 'Wait'
     try {
         $r = $ui.Res.SelectedItem
-        $pasos = @(Invoke-Aplicar $estado.Equipo $estado.Exe $r.Ancho $r.Alto ([bool]$ui.Completa.IsChecked) $estado.Fps)
+        $pasos = @(Invoke-Aplicar $estado.Equipo $estado.Exe $r.Ancho $r.Alto ([bool]$ui.Completa.IsChecked) $estado.Fps ([bool]$ui.Nitidez.IsChecked) ([bool]$ui.Energia.IsChecked) ([bool]$ui.VSync.IsChecked))
         $lineas = foreach ($p in $pasos) {
             $marca = switch ($p.Estado) { 'ok' { '✔' } 'manual' { '➜' } default { '✖' } }
             "$marca $($p.Nombre): $($p.Detalle)"
@@ -223,6 +267,7 @@ $ui.Restaurar.Add_Click({
         $t = 'Restaurado. Todo está como antes de usar el optimizador.'
         if ($b.Marca -eq 'AMD') { $t += "`nSi activaste Radeon Chill, desactívalo en AMD Software." }
         Show-Resultado $t
+        Update-Extras
     } catch { Show-Resultado "No se pudo restaurar: $($_.Exception.Message)" '#FF8A80' }
     Update-Botones
 })
