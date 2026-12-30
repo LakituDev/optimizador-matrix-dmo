@@ -4,7 +4,7 @@ if (-not ('MatrixDmo.Pantalla' -as [type])) {
     Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Nativo.cs')))
 }
 
-$Version        = '0.6.1'
+$Version        = '0.6.2'
 $Repo           = 'https://github.com/LakituDev/optimizador-matrix-dmo'
 $ExeJuego       = 'Jogadores.exe'
 $PerfilNvidia   = 'Matrix DMO'
@@ -24,6 +24,7 @@ function Set-CarpetaDatos([string]$Carpeta) {
     $script:CarpetaDatos    = $Carpeta
     $script:ArchivoBackup   = Join-Path $Carpeta 'respaldo.json'
     $script:ArchivoLauncher = Join-Path $Carpeta 'launcher.txt'   # solo si se elige a mano
+    $script:ArchivoAjustes  = Join-Path $Carpeta 'ajustes.json'   # lo ultimo que se aplico bien
 }
 Set-CarpetaDatos (Join-Path (Split-Path $PSScriptRoot) 'logs')
 
@@ -516,8 +517,19 @@ function Set-ModoJuego([int]$Valor) {
     else { Remove-ItemProperty $ClaveJuego -Name AutoGameModeEnabled -ErrorAction SilentlyContinue }
 }
 
+function Get-Apagado($Antes, [int]$Encendido) {
+    # Apagar es volver a lo que habia antes de usar el optimizador, salvo que eso tambien fuera encendido:
+    # pasa si la copia se hizo con la opcion ya puesta. Entonces se quita.
+    if ($Antes -eq $Encendido) { -1 } else { $Antes }
+}
+
+function Get-CapasSinNitidez($Capas) {
+    if ("$Capas" -notmatch '\bHIGHDPIAWARE\b') { return $Capas }
+    $otras = @("$Capas" -split '\s+' | Where-Object { $_ -and $_ -ne '~' -and $_ -ne 'HIGHDPIAWARE' })
+    if ($otras) { '~ ' + ($otras -join ' ') }
+}
+
 function Set-ExtrasNvidia([string]$App, [bool]$Energia, [bool]$VSync, $Antes) {
-    # Lo que no se marca vuelve al valor que tenia antes de usar el optimizador.
     $n = New-Object MatrixDmo.Nvidia
     try {
         $h = $n.PerfilDeExe($App)
@@ -525,8 +537,8 @@ function Set-ExtrasNvidia([string]$App, [bool]$Energia, [bool]$VSync, $Antes) {
             if (-not $Energia -and -not $VSync) { return }
             $h = $n.Crear($PerfilNvidia, $App)
         }
-        Set-Valor $n $h ([MatrixDmo.Nvidia]::ENERGIA) $(if ($Energia) { [MatrixDmo.Nvidia]::ENERGIA_MAXIMA } else { $Antes.Energia })
-        Set-Valor $n $h ([MatrixDmo.Nvidia]::VSYNC) $(if ($VSync) { [MatrixDmo.Nvidia]::VSYNC_ACTIVADO } else { $Antes.VSync })
+        Set-Valor $n $h ([MatrixDmo.Nvidia]::ENERGIA) $(if ($Energia) { [MatrixDmo.Nvidia]::ENERGIA_MAXIMA } else { Get-Apagado $Antes.Energia ([MatrixDmo.Nvidia]::ENERGIA_MAXIMA) })
+        Set-Valor $n $h ([MatrixDmo.Nvidia]::VSYNC) $(if ($VSync) { [MatrixDmo.Nvidia]::VSYNC_ACTIVADO } else { Get-Apagado $Antes.VSync ([MatrixDmo.Nvidia]::VSYNC_ACTIVADO) })
         $n.Guardar()
     } finally { $n.Dispose() }
 }
@@ -534,16 +546,34 @@ function Set-ExtrasNvidia([string]$App, [bool]$Energia, [bool]$VSync, $Antes) {
 # ---------- Aplicar y restaurar ----------
 
 function Get-Aplicado($Equipo, [string]$Exe) {
-    # Lo que se aplico la ultima vez, para mostrarlo al volver a abrir. $null si no hay nada aplicado.
-    if (-not $Exe -or -not (Test-Path -LiteralPath $ArchivoBackup)) { return $null }
-    $b = Get-Content -LiteralPath $ArchivoBackup -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($b.DeFabrica) { return $null }
+    # Lo que hay puesto de verdad, para mostrarlo al volver a abrir. $null si no hay nada aplicado.
+    if (-not $Exe) { return $null }
     $ini = Get-RutaIni $Exe
-    if ($b.Exe -ne $Exe -or -not (Test-Path -LiteralPath $ini)) { return $null }
+    if (-not (Test-Path -LiteralPath $ini)) { return $null }
+    $b = if (Test-Path -LiteralPath $ArchivoBackup) { Get-Content -LiteralPath $ArchivoBackup -Raw -Encoding UTF8 | ConvertFrom-Json }
+    $suya = $b -and $b.Exe -eq $Exe
+    if ($suya -and $b.DeFabrica) { return $null }
     $v = Read-VideoIni $ini
-    $fps = try { (Get-LimiteActual $Equipo.Gpu.Marca ((Split-Path $Exe -Leaf).ToLower())).Fps } catch { -1 }
+    $fps = try { (Get-LimiteActual $Equipo.Gpu.Marca ((Split-Path $Exe -Leaf).ToLower())).Fps } catch { Write-Registro "[error] No pude leer el límite de FPS: $(Get-Tecnico $_)"; -1 }
+    # Sin la copia, como al abrirlo desde otra carpeta, se reconoce por lo que deja puesto.
+    if (-not $suya -and ((Get-PrefGpu $Exe) -notmatch 'GpuPreference=2' -or ($fps -le 0 -and $Equipo.Gpu.Marca -ne 'AMD'))) { return $null }
     [pscustomobject]@{ Texto = $v.Texto; Completa = $v.Completa; Fps = $fps }
 }
+
+function Save-Ajustes($Ajustes) {
+    # Lo elegido, una vez aplicado y comprobado. Al abrir se compara con lo que hay puesto.
+    try { $Ajustes | ConvertTo-Json | Set-Content -LiteralPath $ArchivoAjustes -Encoding UTF8 }
+    catch { Write-Registro "[error] No pude guardar tus ajustes para la próxima vez: $(Get-Tecnico $_)" }
+}
+
+function Read-Ajustes([string]$Exe) {
+    if (-not $Exe -or -not (Test-Path -LiteralPath $ArchivoAjustes)) { return $null }
+    try { $a = Get-Content -LiteralPath $ArchivoAjustes -Raw -Encoding UTF8 | ConvertFrom-Json }
+    catch { Write-Registro "[error] No pude leer tus últimos ajustes: $(Get-Tecnico $_)"; return $null }
+    if ($a.Exe -eq $Exe -and $a.Imagen -and $a.Fps -gt 0) { $a }
+}
+
+function Clear-Ajustes { Remove-Item -LiteralPath $ArchivoAjustes -ErrorAction SilentlyContinue }
 
 function New-Paso([string]$Nombre, [string]$Estado, [string]$Detalle, [string]$Nota, [string]$Tecnico) {
     # Estado: ok | manual | omitido | error. Nota explica el porque; Tecnico va solo al registro.
@@ -594,6 +624,7 @@ function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$P
     $ini = Get-RutaIni $Exe
     $marca = $Equipo.Gpu.Marca
 
+    Clear-Ajustes   # se guardan otra vez al terminar, si todo queda bien
     $b = Get-Respaldo $marca $Exe $false
 
     Invoke-Paso (T 'Imagen') {
@@ -629,9 +660,12 @@ function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$P
             New-Paso (T 'Imagen nítida') 'ok' (T 'Windows ya no estira el juego') (T 'Comprobado en las opciones de compatibilidad de Windows.')
         }
         else {
-            Set-Capas $Exe $b.Extras.Capas
-            Confirm-Cambio (Get-Extras '' $Exe).Capas $b.Extras.Capas
-            if ($Equipo.Escala -gt 100) { New-Paso (T 'Imagen nítida') 'omitido' (T 'Sin marcar') (T 'Windows amplía tu pantalla al {0} %: márcala si ves el juego borroso.' $Equipo.Escala) }
+            $estaba = "$((Get-Extras '' $Exe).Capas)" -match '\bHIGHDPIAWARE\b'
+            $quiero = Get-CapasSinNitidez $b.Extras.Capas
+            Set-Capas $Exe $quiero
+            Confirm-Cambio (Get-Extras '' $Exe).Capas $quiero
+            if ($estaba) { New-Paso (T 'Imagen nítida') 'ok' (T 'Desactivado') (Get-Nota (T 'Activado') (T 'Desactivado') (T 'en Windows')) }
+            elseif ($Equipo.Escala -gt 100) { New-Paso (T 'Imagen nítida') 'omitido' (T 'Sin marcar') (T 'Windows amplía tu pantalla al {0} %: márcala si ves el juego borroso.' $Equipo.Escala) }
             else { New-Paso (T 'Imagen nítida') 'omitido' (T 'No hace falta') (T 'Windows no amplía tu pantalla, así que no emborrona el juego.') }
         }
     }
@@ -663,16 +697,18 @@ function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$P
         Set-ExtrasNvidia $app $Energia $conVSync $b.Extras
         $ahora = Get-Extras $marca $Exe
         Invoke-Paso (T 'Máximo rendimiento') {
-            $quiero = if ($Energia) { [MatrixDmo.Nvidia]::ENERGIA_MAXIMA } else { $b.Extras.Energia }
+            $quiero = if ($Energia) { [MatrixDmo.Nvidia]::ENERGIA_MAXIMA } else { Get-Apagado $b.Extras.Energia ([MatrixDmo.Nvidia]::ENERGIA_MAXIMA) }
             Confirm-Cambio $ahora.Energia $quiero
             if ($Energia) { New-Paso (T 'Máximo rendimiento') 'ok' (T 'Activado, solo en Matrix DMO') (Get-Nota $(if ($antes.Energia -eq $quiero) { T 'Activado' } else { T 'desactivado' }) (T 'Activado') (T 'en el controlador de {0}' 'NVIDIA')) }
+            elseif ($antes.Energia -eq [MatrixDmo.Nvidia]::ENERGIA_MAXIMA) { New-Paso (T 'Máximo rendimiento') 'ok' (T 'Desactivado') (Get-Nota (T 'Activado') (T 'Desactivado') (T 'en el controlador de {0}' 'NVIDIA')) }
             else { New-Paso (T 'Máximo rendimiento') 'omitido' (T 'Sin marcar') (T 'Márcalo solo si notas tirones: gasta y calienta más.') }
         }
         Invoke-Paso 'VSync' {
-            $quiero = if ($conVSync) { [MatrixDmo.Nvidia]::VSYNC_ACTIVADO } else { $b.Extras.VSync }
+            $quiero = if ($conVSync) { [MatrixDmo.Nvidia]::VSYNC_ACTIVADO } else { Get-Apagado $b.Extras.VSync ([MatrixDmo.Nvidia]::VSYNC_ACTIVADO) }
             Confirm-Cambio $ahora.VSync $quiero
             if ($conVSync) { New-Paso 'VSync' 'ok' (T 'Activado, solo en Matrix DMO') (Get-Nota $(if ($antes.VSync -eq $quiero) { T 'Activado' } else { T 'desactivado' }) (T 'Activado') (T 'en el controlador de {0}' 'NVIDIA')) }
             elseif ($VSync) { New-Paso 'VSync' 'omitido' (T 'No se aplica en ventana') (T 'Ahí Windows ya evita la imagen cortada. Solo sirve en pantalla completa.') }
+            elseif ($antes.VSync -eq [MatrixDmo.Nvidia]::VSYNC_ACTIVADO) { New-Paso 'VSync' 'ok' (T 'Desactivado') (Get-Nota (T 'Activado') (T 'Desactivado') (T 'en el controlador de {0}' 'NVIDIA')) }
             else { New-Paso 'VSync' 'omitido' (T 'Sin marcar') (T 'Márcalo si juegas en pantalla completa y ves la imagen cortada.') }
         }
     }
@@ -682,6 +718,7 @@ function Invoke-Fabrica($Equipo, [string]$Exe) {
     # Como recien instalado. El respaldo se conserva, asi que Restaurar tambien deshace esto.
     $app = (Split-Path $Exe -Leaf).ToLower()
     $marca = $Equipo.Gpu.Marca
+    Clear-Ajustes
     $b = Get-Respaldo $marca $Exe $true
 
     # Los valores con los que el launcher crea VideoSettings.ini la primera vez.
@@ -737,6 +774,7 @@ function Invoke-Restaurar {
     $b = Get-Content -LiteralPath $ArchivoBackup -Raw -Encoding UTF8 | ConvertFrom-Json
     $app = (Split-Path $b.Exe -Leaf).ToLower()
     $fallos = 0
+    Clear-Ajustes
     & {
         Invoke-Paso (T 'Imagen') {
             $ini = Get-RutaIni $b.Exe

@@ -603,7 +603,7 @@ function Update-Extras($Leido) {
         $ui.Nitidez.IsChecked = $escala -and "$($x.Capas)" -match '\bHIGHDPIAWARE\b'
         $ui.Energia.IsChecked = $x.Energia -eq [MatrixDmo.Nvidia]::ENERGIA_MAXIMA
         $ui.VSync.IsChecked = $x.VSync -eq [MatrixDmo.Nvidia]::VSYNC_ACTIVADO
-    } catch { }   # si el controlador no responde, se quedan sin marcar
+    } catch { Write-Registro "[error] No pude leer las opciones extra: $(Get-Tecnico $_)" }   # se quedan sin marcar
 }
 
 function Update-Perfil {
@@ -989,15 +989,33 @@ function Set-Juego([string]$Exe, $Leido, $Aplicado) {
     Update-Extras $Leido
     Update-Basura
     if (-not $estado.Equipo) { return }
-    $a = if ($Leido) { $Aplicado } else { try { Get-Aplicado $estado.Equipo $Exe } catch { $null } }
-    if (-not $a) { return }
-    if ($a.Completa) { $ui.Completa.IsChecked = $true } else { $ui.Ventana.IsChecked = $true }
-    Set-Resolucion $a.Texto
-    if ($a.Fps -gt 0) { Set-Fps $a.Fps }
-    # Si al abrir ya esta todo puesto, tampoco hay nada que aplicar.
-    $limite = $a.Fps -eq $estado.Fps -or $estado.Equipo.Gpu.Marca -eq 'AMD'
-    if ($limite -and $ui.Res.SelectedItem.Texto -eq $a.Texto -and (Get-PrefGpu $Exe) -match 'GpuPreference=2') { Set-Hecho (Get-Eleccion) }
+    $a = if ($Leido) { $Aplicado } else { try { Get-Aplicado $estado.Equipo $Exe } catch { Write-Registro "[error] No pude leer lo aplicado: $(Get-Tecnico $_)"; $null } }
+    $g = Read-Ajustes $Exe
+    if (-not $a -and -not $g) { return }
+    $amd = $estado.Equipo.Gpu.Marca -eq 'AMD'
+    $puesto = $null
+    if ($a) {
+        if ($a.Completa) { $ui.Completa.IsChecked = $true } else { $ui.Ventana.IsChecked = $true }
+        Set-Resolucion $a.Texto
+        if ($a.Fps -gt 0) { Set-Fps $a.Fps } elseif ($amd -and $g) { Set-Fps $g.Fps }   # en AMD el limite no se puede leer
+        # Si al abrir ya esta todo puesto, tampoco hay nada que aplicar.
+        if (($a.Fps -eq $estado.Fps -or $amd) -and $ui.Res.SelectedItem.Texto -eq $a.Texto -and (Get-PrefGpu $Exe) -match 'GpuPreference=2') { $puesto = Get-Eleccion }
+    }
+    if ($g) {
+        # Se muestra lo ultimo que se eligio. Solo cuenta como aplicado si es lo que hay puesto de verdad.
+        if ($g.Completa) { $ui.Completa.IsChecked = $true } else { $ui.Ventana.IsChecked = $true }
+        Set-Resolucion $g.Imagen
+        Set-Fps $g.Fps
+        foreach ($n in 'Nitidez', 'Energia', 'VSync', 'ModoJuego') { $ui[$n].IsChecked = $g.$n -and $ui[$n].Visibility -eq 'Visible' }
+        Update-NotaModoJuego
+    }
+    $quiero = Get-Eleccion
+    if ($puesto -eq $quiero) { Set-Hecho $quiero }
     Update-Botones
+    if ($g -and $puesto -ne $quiero) {
+        Write-Registro "[aviso] Lo último aplicado no coincide con lo que hay puesto. Último: $quiero. Ahora: $(if ($puesto) { $puesto } else { 'sin aplicar' })"
+        if ($estado.Reposo) { Show-Reposo (T 'Algo cambió tus ajustes fuera del programa. Pulsa Aplicar para volver a ponerlos.') }
+    }
 }
 
 function Show-Equipo {
@@ -1173,7 +1191,10 @@ $ui.Aplicar.Add_Click({
         Invoke-Motor 'Invoke-Aplicar' $estado.Equipo, $estado.Exe, $r.Ancho, $r.Alto, $completa, $fps, $nitidez, $energia, $vsync, $modo
     } {
         param($Pasos)
-        if ($Pasos.Estado -notcontains 'error') { Set-Hecho $eleccion }
+        if ($Pasos.Estado -notcontains 'error') {
+            Set-Hecho $eleccion
+            Save-Ajustes ([pscustomobject]@{ Exe = $estado.Exe; Imagen = $r.Texto; Completa = $completa; Fps = $fps; Nitidez = $nitidez; Energia = $energia; VSync = $vsync; ModoJuego = $modo })
+        }
         if ($Pasos.Estado -contains 'error') { Show-Final (T 'Algo no se pudo aplicar') $Tono.Aviso (Get-ResumenFallos $Pasos (T 'Lo demás sí quedó guardado y comprobado.')) }
         elseif ($Pasos.Estado -contains 'manual') { Show-Final (T 'Falta un paso a mano') $Tono.Aviso (Get-PasosAmd $fps) }
         else { Show-Final (T 'Listo para jugar') -Mas (T 'Volví a leer los {0} cambios: todos quedaron guardados.' @($Pasos.Estado -eq 'ok').Count) -Fps $fps }
