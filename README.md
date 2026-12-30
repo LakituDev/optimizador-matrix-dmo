@@ -11,7 +11,7 @@
 
 **Detecta tu PC y configura Matrix DMO para que vaya fluido sin gastar de más.**
 
-🇪🇸 Español · 🇧🇷 Português · 🇺🇸 English · 🇮🇩 Bahasa Indonesia
+🌐 Español · Português · English · Bahasa Indonesia
 
 ### [⬇️ Descargar el optimizador](https://github.com/LakituDev/optimizador-matrix-dmo/releases/latest/download/Optimizador-Matrix-DMO.zip)
 
@@ -25,8 +25,8 @@
 
 ## Qué hace
 
-| | |
-|---|---|
+| Función | Para qué te sirve |
+|:---|:---|
 | 🖥️ **Se adapta a tu PC** | Mira tu procesador, memoria, gráfica y pantalla, y te recomienda resolución y FPS. |
 | ✅ **Comprueba cada cambio** | Lo vuelve a leer después de aplicarlo. Si algo no quedó guardado, te dice por qué. |
 | 💾 **Recuerda tus ajustes** | Al abrirlo ves lo último que aplicaste. Si algo lo cambió por fuera, te avisa. |
