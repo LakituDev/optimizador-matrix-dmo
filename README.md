@@ -1,6 +1,6 @@
 # Optimizador de Matrix DMO
 
-**Versión 0.6.2** (en pruebas)
+**Versión 0.6.3** (en pruebas)
 
 Detecta tu PC y configura **Matrix DMO** para que vaya fluido sin gastar de más. Funciona en Windows 10 y 11 con gráficas NVIDIA, AMD e Intel.
 
@@ -74,18 +74,19 @@ En AMD es a mano porque su herramienta para programas solo permite un límite pa
 - Si marcas opciones extra: el escalado de Windows (la misma opción de Propiedades → Compatibilidad) y los ajustes de energía y VSync de NVIDIA, solo para `Jogadores.exe`.
 - El Modo de juego de Windows, si cambias su interruptor. Es el único ajuste que afecta a todo el PC.
 
-Antes del primer cambio guarda una copia en la carpeta `logs` del optimizador. **Restaurar** la usa para dejarlo todo como estaba, salvo los archivos basura que hayas limpiado.
+Antes del primer cambio guarda una copia en tu PC. **Restaurar** la usa para dejarlo todo como estaba, salvo los archivos basura que hayas limpiado.
 
-En `logs` está todo lo que guarda el programa: el registro, la copia, tus últimos ajustes y tu idioma. En la carpeta del juego no deja nada suyo. **No borres `logs`**: sin ella, **Restaurar** no sabe a qué volver. Si descargas el ZIP en otra carpeta, copia ahí tu `logs`; con **Buscar actualizaciones** no hace falta. Si tienes el optimizador en una carpeta protegida, como Archivos de programa, Windows no deja escribir ahí y lo guarda en `%LOCALAPPDATA%\MatrixDMO-Optimizador`.
+En `%LOCALAPPDATA%\MatrixDMO-Optimizador` está todo lo que guarda el programa: el registro, la copia, tus últimos ajustes y tu idioma. En la carpeta del juego no deja nada suyo. **No borres esa carpeta**: sin ella, **Restaurar** no sabe a qué volver. Puedes mover el optimizador o descargarlo otra vez sin perder nada. Si vienes de la 0.6.1 o la 0.6.2, al abrirlo trae solo lo que había en `logs`.
 
 No modifica el ejecutable, no lee la memoria del juego, solo se conecta a internet cuando pulsas **Buscar actualizaciones** (a este repositorio de GitHub) y no queda funcionando después de cerrarlo. Aun así, las reglas las pone cada servidor: si tienes dudas, pregunta a un GM.
 
 ## Si algo falla
 
-Pulsa **Ver registro** y envía `registro.txt` a quien te ayude. Ahí queda anotado cada cambio, si se comprobó, qué falló y por qué, junto con los datos de tu PC (Windows, procesador, gráfica y su controlador, pantalla y carpeta del juego). No lleva tu cuenta ni tu contraseña del juego, y el nombre de usuario de Windows se oculta. El archivo está en la carpeta `logs` del optimizador y no se envía solo a ningún sitio. Siempre se escribe en español, aunque uses el programa en otro idioma.
+Pulsa **Ver registro** y envía `registro.txt` a quien te ayude. Ahí queda anotado cada cambio, si se comprobó, qué falló y por qué, junto con los datos de tu PC (Windows, procesador, gráfica y su controlador, pantalla y carpeta del juego). No lleva tu cuenta ni tu contraseña del juego, y el nombre de usuario de Windows se oculta. El archivo está en `%LOCALAPPDATA%\MatrixDMO-Optimizador` y no se envía solo a ningún sitio. Siempre se escribe en español, aunque uses el programa en otro idioma.
 
 - **No encuentra el juego:** pulsa **Cambiar carpeta** y elige `Jogadores.exe`.
 - **El botón dice «Buscar launcher»:** no lo encontró solo. Púlsalo y elige el programa con el que abres el juego. Se acuerda para la próxima vez.
+- **Tu antivirus avisa de que protegió un archivo:** algunos, como Avast, vigilan el Escritorio y Documentos. Mueve la carpeta del optimizador a otro sitio, como `C:\Juegos`, y ábrelo desde ahí.
 - **Pide permisos de administrador:** clic derecho en `Optimizador.cmd` → **Ejecutar como administrador**.
 - **Sigue con tirones:** baja 10 o 15 FPS. Dentro del juego, reduce primero los efectos de otros jugadores y luego las sombras.
 
