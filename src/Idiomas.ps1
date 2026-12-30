@@ -1287,9 +1287,9 @@ $lista = @(
     'The download is empty.'
     'Unduhan kosong.'
 
-    'No pude cambiar los archivos, así que sigues con la versión que tenías. Mueve la carpeta al Escritorio e inténtalo otra vez.'
-    'Não consegui trocar os arquivos, então você continua com a versão que tinha. Mova a pasta para a Área de Trabalho e tente de novo.'
-    'I couldn''t replace the files, so you still have your old version. Move the folder to your Desktop and try again.'
-    'File tidak bisa diganti, jadi kamu masih memakai versi lama. Pindahkan foldernya ke Desktop lalu coba lagi.'
+    'No pude cambiar los archivos, así que sigues con la versión que tenías. Mueve la carpeta a C:\Juegos e inténtalo otra vez.'
+    'Não consegui trocar os arquivos, então você continua com a versão que tinha. Mova a pasta para C:\Jogos e tente de novo.'
+    'I couldn''t replace the files, so you still have your old version. Move the folder to C:\Games and try again.'
+    'File tidak bisa diganti, jadi kamu masih memakai versi lama. Pindahkan foldernya ke C:\Games lalu coba lagi.'
 )
 for ($i = 0; $i -lt $lista.Count; $i += 4) { $Textos.Add($lista[$i], @{ pt = $lista[$i + 1]; en = $lista[$i + 2]; id = $lista[$i + 3] }) }

@@ -4,7 +4,7 @@ if (-not ('MatrixDmo.Pantalla' -as [type])) {
     Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Nativo.cs')))
 }
 
-$Version        = '0.6.2'
+$Version        = '0.6.3'
 $Repo           = 'https://github.com/LakituDev/optimizador-matrix-dmo'
 $ExeJuego       = 'Jogadores.exe'
 $PerfilNvidia   = 'Matrix DMO'
@@ -15,10 +15,11 @@ $FpsMin = 30
 $FpsMax = 240
 . (Join-Path $PSScriptRoot 'Idiomas.ps1')
 
-# ---------- Carpeta logs ----------
+# ---------- Carpeta de datos ----------
 
-# Todo lo que guarda el programa va en logs, junto a Optimizador.cmd. En la carpeta del juego no se deja nada.
-$CarpetaVieja = Join-Path $env:LOCALAPPDATA 'MatrixDMO-Optimizador'   # hasta la 0.6.0
+# Todo lo que guarda el programa va aqui, en AppData. Ni en la carpeta del juego ni en la del programa:
+# si esta en el Escritorio, el antivirus puede bloquear los cambios en ella.
+$CarpetaLogs = Join-Path (Split-Path $PSScriptRoot) 'logs'   # donde lo guardaban la 0.6.1 y la 0.6.2
 
 function Set-CarpetaDatos([string]$Carpeta) {
     $script:CarpetaDatos    = $Carpeta
@@ -26,37 +27,38 @@ function Set-CarpetaDatos([string]$Carpeta) {
     $script:ArchivoLauncher = Join-Path $Carpeta 'launcher.txt'   # solo si se elige a mano
     $script:ArchivoAjustes  = Join-Path $Carpeta 'ajustes.json'   # lo ultimo que se aplico bien
 }
-Set-CarpetaDatos (Join-Path (Split-Path $PSScriptRoot) 'logs')
+Set-CarpetaDatos (Join-Path $env:LOCALAPPDATA 'MatrixDMO-Optimizador')
 
 function Initialize-Datos {
+    # Lo de la carpeta logs se trae una vez: sin la copia, Restaurar no sabria a que volver.
+    if (-not (Test-Path -LiteralPath $CarpetaLogs)) { return }
+    $nota = Join-Path $CarpetaDatos 'traido.txt'   # carpetas logs ya traidas que no se pudieron vaciar
     try {
+        if ((Test-Path -LiteralPath $nota) -and [IO.File]::ReadAllLines($nota) -contains $CarpetaLogs) { return }
         New-Item $CarpetaDatos -ItemType Directory -Force | Out-Null
-        $p = Join-Path $CarpetaDatos 'prueba.tmp'
-        [IO.File]::WriteAllText($p, ''); [IO.File]::Delete($p)
-    }
-    catch {
-        # Carpeta protegida, como Archivos de programa. Sin un sitio para la copia no se podria restaurar.
-        $motivo = Get-Tecnico $_
-        Set-CarpetaDatos $CarpetaVieja
-        Write-Registro "[aviso] No pude escribir en la carpeta logs, sigo en la anterior: $motivo"
-        return
-    }
-    # Lo de versiones anteriores se trae una vez: sin la copia, Restaurar no sabria a que volver.
-    $traidos = foreach ($f in 'registro.txt', 'respaldo.json', 'launcher.txt', 'idioma.txt') {
-        $de = Join-Path $CarpetaVieja $f; $a = Join-Path $CarpetaDatos $f
+    } catch { Write-Registro "[error] No pude preparar la carpeta de datos: $(Get-Tecnico $_)"; return }
+    $fallo = $false
+    $traidos = foreach ($f in 'respaldo.json', 'ajustes.json', 'launcher.txt', 'idioma.txt', 'registro.txt') {
+        $de = Join-Path $CarpetaLogs $f; $a = Join-Path $CarpetaDatos $f
         try {
             if (-not (Test-Path -LiteralPath $de)) { continue }
-            if (-not (Test-Path -LiteralPath $a)) { Move-Item -LiteralPath $de $a; $f }
-            elseif ($f -eq 'registro.txt') {
-                # Ya hay uno nuevo: se unen, con lo antiguo primero.
-                [IO.File]::WriteAllText($a, [IO.File]::ReadAllText($de) + [IO.File]::ReadAllText($a), (New-Object Text.UTF8Encoding $true))
-                Remove-Item -LiteralPath $de; $f
+            $hay = Test-Path -LiteralPath $a
+            if ($f -eq 'registro.txt' -and $hay) {
+                # Ya hay uno: se unen, con lo de AppData primero, que es lo mas antiguo.
+                [IO.File]::AppendAllText($a, [IO.File]::ReadAllText($de), (New-Object Text.UTF8Encoding $true)); $f
             }
+            elseif (-not $hay -or ($f -eq 'ajustes.json' -and (Get-Item -LiteralPath $de).LastWriteTime -gt (Get-Item -LiteralPath $a).LastWriteTime)) {
+                Copy-Item -LiteralPath $de -Destination $a -Force; $f
+            }
+            elseif ($f -eq 'respaldo.json') { continue }   # manda la primera copia; la otra no se borra
         }
-        catch { Write-Registro "[error] No pude traer $f de la carpeta anterior: $(Get-Tecnico $_)" }
+        catch { $fallo = $true; Write-Registro "[error] No pude traer $f de la carpeta logs: $(Get-Tecnico $_)"; continue }
+        # El antivirus puede impedir que se borre: no importa, ya esta copiado.
+        try { Remove-Item -LiteralPath $de -Force } catch { }
     }
-    if ($traidos) { Write-Registro "Traído de la carpeta anterior a logs: $($traidos -join ', ')" }
-    try { if ((Test-Path -LiteralPath $CarpetaVieja) -and -not (Get-ChildItem -LiteralPath $CarpetaVieja -Force)) { Remove-Item -LiteralPath $CarpetaVieja } } catch { }
+    if ($traidos) { Write-Registro "Traído de la carpeta logs: $($traidos -join ', ')" }
+    try { if (-not (Get-ChildItem -LiteralPath $CarpetaLogs -Force)) { Remove-Item -LiteralPath $CarpetaLogs } } catch { }
+    if (-not $fallo -and (Test-Path -LiteralPath $CarpetaLogs)) { try { [IO.File]::AppendAllText($nota, "$CarpetaLogs`r`n") } catch { } }
 }
 
 # ---------- Registro ----------
@@ -863,7 +865,7 @@ function Install-Version([version]$V, [string]$Destino) {
         try { foreach ($f in $rutas) { Copy-Archivo (Join-Path $nuevo $f) (Join-Path $Destino $f) } }
         catch {
             foreach ($f in $previos) { try { Copy-Archivo (Join-Path "$tmp\antes" $f) (Join-Path $Destino $f) } catch { } }
-            throw (T 'No pude cambiar los archivos, así que sigues con la versión que tenías. Mueve la carpeta al Escritorio e inténtalo otra vez.')
+            throw (T 'No pude cambiar los archivos, así que sigues con la versión que tenías. Mueve la carpeta a C:\Juegos e inténtalo otra vez.')
         }
     }
     finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
