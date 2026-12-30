@@ -4,7 +4,7 @@ if (-not ('MatrixDmo.Pantalla' -as [type])) {
     Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Nativo.cs')))
 }
 
-$Version        = '0.5.1'
+$Version        = '0.6.0'
 $Repo           = 'https://github.com/LakituDev/optimizador-matrix-dmo'
 $ExeJuego       = 'Jogadores.exe'
 $PerfilNvidia   = 'Matrix DMO'
@@ -16,6 +16,7 @@ $ArchivoBackup  = Join-Path $CarpetaDatos 'respaldo.json'
 $ArchivoLauncher = Join-Path $CarpetaDatos 'launcher.txt'   # solo si se elige a mano
 $FpsMin = 30
 $FpsMax = 240
+. (Join-Path $PSScriptRoot 'Idiomas.ps1')
 
 # ---------- Registro ----------
 
@@ -47,12 +48,13 @@ function Write-Inicio($Equipo, [string]$Exe, [string]$Launcher) {
         $l += "Windows: $nombre $($w.DisplayVersion), compilación $($w.CurrentBuild).$($w.UBR). PowerShell $($PSVersionTable.PSVersion). Administrador: $(if ($admin) { 'sí' } else { 'no' })"
         $l += "Procesador: $($Equipo.Cpu), $($Equipo.Hilos) hilos. Memoria: $($Equipo.RamGB) GB"
         foreach ($g in $Equipo.Gpus) { $l += "Gráfica$(if ($g.Nombre -eq $Equipo.Gpu.Nombre) { ' elegida' }): $($g.Nombre), $($g.VramGB) GB, controlador $($g.Controlador)" }
+        $l += "Idioma: $($Lengua.Codigo). Windows en $([Globalization.CultureInfo]::CurrentUICulture.Name)"
         $l += "Pantalla: $($Equipo.Ancho) x $($Equipo.Alto) a $($Equipo.Hz) Hz, escala $($Equipo.Escala) %"
         $l += "Juego: $(if ($Exe) { $Exe } else { 'no encontrado' }). Launcher: $(if ($Launcher) { $Launcher } else { 'no encontrado' })"
         if ($Exe) {
-            $fps = try { Format-Fps (Get-LimiteActual $Equipo.Gpu.Marca ((Split-Path $Exe -Leaf).ToLower())).Fps } catch { "no se pudo leer ($($_.Exception.GetBaseException().Message))" }
+            $fps = try { Get-Original (Format-Fps (Get-LimiteActual $Equipo.Gpu.Marca ((Split-Path $Exe -Leaf).ToLower())).Fps) } catch { "no se pudo leer ($($_.Exception.GetBaseException().Message))" }
             $x = try { Get-Extras $Equipo.Gpu.Marca $Exe } catch { $null }
-            $l += "Puesto ahora: imagen $(Format-Imagen (Read-VideoIni (Get-RutaIni $Exe))); gráfica $(Format-Pref (Get-PrefGpu $Exe)); límite $fps; compatibilidad «$($x.Capas)»; energía $($x.Energia); VSync $($x.VSync); modo de juego $(Get-ModoJuego)"
+            $l += "Puesto ahora: imagen $(Get-Original (Format-Imagen (Read-VideoIni (Get-RutaIni $Exe)))); gráfica $(Get-Original (Format-Pref (Get-PrefGpu $Exe))); límite $fps; compatibilidad «$($x.Capas)»; energía $($x.Energia); VSync $($x.VSync); modo de juego $(Get-ModoJuego)"
         }
         Write-Registro ($l -join "`n")
     } catch { Write-Registro "No pude anotar los datos del equipo: $(Get-Tecnico $_)" }
@@ -61,22 +63,22 @@ function Write-Inicio($Equipo, [string]$Exe, [string]$Launcher) {
 function Get-Tecnico($Fallo) {
     $x = $Fallo.Exception.GetBaseException()
     $donde = if ($Fallo.InvocationInfo.ScriptName) { " en $(Split-Path $Fallo.InvocationInfo.ScriptName -Leaf):$($Fallo.InvocationInfo.ScriptLineNumber)" }
-    "$($x.GetType().FullName) 0x$($x.HResult.ToString('X8')): $($x.Message)$donde"
+    "$($x.GetType().FullName) 0x$($x.HResult.ToString('X8')): $(Get-Original $x.Message)$donde"
 }
 
 function Get-Motivo($Fallo) {
     # El mismo fallo, contado para quien juega: que paso y que puede hacer.
     $x = $Fallo.Exception.GetBaseException()
     $codigo = $x.HResult -band 0xFFFF
-    $admin = 'Cierra el optimizador y abre Optimizador.cmd con clic derecho, «Ejecutar como administrador».'
-    if ($x -is [UnauthorizedAccessException] -or $x -is [Security.SecurityException]) { "Windows no dio permiso. $admin Si sigue igual, mira si el antivirus lo bloquea." }
-    elseif ($x.Message -match 'permisos de administrador') { "$($x.Message). $admin" }
-    elseif ($x -is [IO.DirectoryNotFoundException] -or $x -is [IO.DriveNotFoundException]) { 'Ya no encuentro la carpeta del juego. Pulsa «Cambiar carpeta» y elígela otra vez.' }
-    elseif ($x -is [IO.IOException] -and $codigo -in 32, 33) { 'Otro programa está usando el archivo. Cierra el juego y el launcher, e inténtalo otra vez.' }
-    elseif ($x -is [IO.IOException] -and $codigo -in 39, 112) { 'No queda espacio en el disco. Libera un poco e inténtalo otra vez.' }
-    elseif ($x -is [DllNotFoundException] -or $x -is [EntryPointNotFoundException]) { 'No encuentro el controlador de tu gráfica. Instálalo o actualízalo, reinicia el PC e inténtalo otra vez.' }
-    elseif ($x.Message -match '^(NVIDIA|Intel): .*\(codigo') { "El controlador de $($Matches[1]) no lo aceptó. Reinicia el PC; si sigue igual, actualiza el controlador. $($x.Message)" }
-    else { $x.Message }
+    $admin = T 'Cierra el optimizador y abre Optimizador.cmd con clic derecho, «Ejecutar como administrador».'
+    if ($x -is [UnauthorizedAccessException] -or $x -is [Security.SecurityException]) { T 'Windows no dio permiso. {0} Si sigue igual, mira si el antivirus lo bloquea.' $admin }
+    elseif ($x.Message -match '^(NVIDIA|Intel) pide permisos de administrador') { T '{0} pide permisos de administrador. {1}' $Matches[1] $admin }
+    elseif ($x -is [IO.DirectoryNotFoundException] -or $x -is [IO.DriveNotFoundException]) { T 'Ya no encuentro la carpeta del juego. Pulsa «Cambiar carpeta» y elígela otra vez.' }
+    elseif ($x -is [IO.IOException] -and $codigo -in 32, 33) { T 'Otro programa está usando el archivo. Cierra el juego y el launcher, e inténtalo otra vez.' }
+    elseif ($x -is [IO.IOException] -and $codigo -in 39, 112) { T 'No queda espacio en el disco. Libera un poco e inténtalo otra vez.' }
+    elseif ($x -is [DllNotFoundException] -or $x -is [EntryPointNotFoundException] -or $x.Message -match '^El controlador NVIDIA no ofrece') { T 'No encuentro el controlador de tu gráfica. Instálalo o actualízalo, reinicia el PC e inténtalo otra vez.' }
+    elseif ($x.Message -match '^(NVIDIA|Intel): .*\(codigo') { T 'El controlador de {0} no lo aceptó. Reinicia el PC; si sigue igual, actualiza el controlador. {1}' $Matches[1] $x.Message }
+    else { T $x.Message }
 }
 
 # ---------- Deteccion ----------
@@ -285,9 +287,9 @@ function Read-VideoIni([string]$Ini) {
     [pscustomobject]@{ Texto = "$($v.Width) x $($v.Height)"; Completa = $v.Fullscreen -eq 1 }
 }
 
-function Format-Imagen($V) { if ($V) { "$($V.Texto) en $(if ($V.Completa) { 'pantalla completa' } else { 'ventana' })" } else { 'sin configurar' } }
+function Format-Imagen($V) { if ($V) { if ($V.Completa) { T '{0} en pantalla completa' $V.Texto } else { T '{0} en ventana' $V.Texto } } else { T 'sin configurar' } }
 
-function Format-Fps([int]$Fps) { if ($Fps -gt 0) { "$Fps FPS" } else { 'sin límite' } }
+function Format-Fps([int]$Fps) { if ($Fps -gt 0) { "$Fps FPS" } else { T 'sin límite' } }
 
 function Get-PrefGpu([string]$Exe) {
     $k = Get-Item $ClaveGpu -ErrorAction SilentlyContinue
@@ -295,13 +297,13 @@ function Get-PrefGpu([string]$Exe) {
 }
 
 function Format-Pref([string]$Valor) {
-    switch -Regex ($Valor) { 'GpuPreference=2' { return 'la más potente' } 'GpuPreference=1' { return 'la de ahorro' } }
-    'la que elija Windows'
+    switch -Regex ($Valor) { 'GpuPreference=2' { return T 'la más potente' } 'GpuPreference=1' { return T 'la de ahorro' } }
+    T 'la que elija Windows'
 }
 
 function Set-VideoIni([string]$Ini, [int]$Ancho, [int]$Alto, [bool]$PantallaCompleta) {
     if ((Test-Path -LiteralPath $Ini) -and (Get-Item -LiteralPath $Ini -Force).IsReadOnly) {
-        throw 'VideoSettings.ini está marcado como «Solo lectura». Está en la carpeta UserData del juego: clic derecho, Propiedades, y quita esa marca.'
+        throw (T 'VideoSettings.ini está marcado como «Solo lectura». Está en la carpeta UserData del juego: clic derecho, Propiedades, y quita esa marca.')
     }
     $valores = [ordered]@{ Width = $Ancho; Height = $Alto; Fullscreen = [int]$PantallaCompleta }
     $enc = [Text.Encoding]::Default
@@ -344,16 +346,16 @@ function Clear-Basura([string]$Exe) {
 
 function Invoke-Limpiar([string]$Exe) {
     $r = Clear-Basura $Exe
-    New-Paso 'Archivos borrados' 'ok' "$($r.Borrados)"
-    New-Paso 'Espacio liberado' 'ok' (Format-Peso $r.Bytes)
-    if ($r.Fallos) { New-Paso 'Sin borrar' 'error' "$($r.Fallos)" }
+    New-Paso (T 'Archivos borrados') 'ok' "$($r.Borrados)"
+    New-Paso (T 'Espacio liberado') 'ok' (Format-Peso $r.Bytes)
+    if ($r.Fallos) { New-Paso (T 'Sin borrar') 'error' "$($r.Fallos)" }
 }
 
 function Format-Peso([long]$Bytes) {
-    $es = [Globalization.CultureInfo]::GetCultureInfo('es-ES')
-    if ($Bytes -ge 1GB) { ($Bytes / 1GB).ToString('N1', $es) + ' GB' }
-    elseif ($Bytes -ge 1MB) { ($Bytes / 1MB).ToString('N0', $es) + ' MB' }
-    else { [math]::Ceiling($Bytes / 1KB).ToString('N0', $es) + ' KB' }
+    $c = [Globalization.CultureInfo]::GetCultureInfo($Idiomas[$Lengua.Codigo].Cultura)
+    if ($Bytes -ge 1GB) { ($Bytes / 1GB).ToString('N1', $c) + ' GB' }
+    elseif ($Bytes -ge 1MB) { ($Bytes / 1MB).ToString('N0', $c) + ' MB' }
+    else { [math]::Ceiling($Bytes / 1KB).ToString('N0', $c) + ' KB' }
 }
 
 # ---------- Limite de FPS segun la marca ----------
@@ -387,13 +389,13 @@ function Set-Limite([string]$Marca, [string]$App, [int]$Fps) {
     elseif ($Marca -eq 'Intel') {
         $i = New-Object MatrixDmo.Intel
         try {
-            if (-not $i.Compatible) { throw 'Esta gráfica Intel no permite limitar FPS por juego' }
+            if (-not $i.Compatible) { throw (T 'Esta gráfica Intel no permite limitar FPS por juego') }
             $i.PonerFps($App, $Fps)
         } finally { $i.Dispose() }
     }
     # Se vuelve a leer del controlador: solo cuenta si de verdad quedo guardado.
     $v = (Get-LimiteActual $Marca $App).Fps
-    if ($v -ne $Fps) { throw "El controlador no guardó el límite (leído: $v)" }
+    if ($v -ne $Fps) { throw (T 'El controlador no guardó el límite (leído: {0})' $v) }
 }
 
 function Set-Valor($N, $H, [uint32]$Id, [int]$Valor) {
@@ -515,13 +517,13 @@ function Invoke-Paso([string]$Nombre, [scriptblock]$Hacer) {
 function Confirm-Cambio($Leido, $Esperado) {
     # Que no haya habido error no basta: se vuelve a leer y tiene que coincidir.
     if ("$Leido" -ne "$Esperado") {
-        $hay = if ("$Leido") { $Leido } else { 'nada' }
-        throw "Lo cambié, pero al comprobarlo no se quedó guardado (ahora pone: $hay). Otro programa pudo impedirlo, como el antivirus."
+        $hay = if ("$Leido") { $Leido } else { T 'nada' }
+        throw (T 'Lo cambié, pero al comprobarlo no se quedó guardado (ahora pone: {0}). Otro programa pudo impedirlo, como el antivirus.' $hay)
     }
 }
 
 function Get-Nota([string]$Antes, [string]$Ahora, [string]$Donde) {
-    if ($Antes -eq $Ahora) { "Ya estaba así. Comprobado en $Donde." } else { "Antes: $Antes. Comprobado en $Donde." }
+    if ($Antes -eq $Ahora) { T 'Ya estaba así. Comprobado {0}.' $Donde } else { T 'Antes: {0}. Comprobado {1}.' $Antes $Donde }
 }
 
 function Save-Respaldo($B) { $B | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ArchivoBackup -Encoding UTF8 }
@@ -554,49 +556,49 @@ function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$P
 
     $b = Get-Respaldo $marca $Exe $false
 
-    Invoke-Paso 'Imagen' {
+    Invoke-Paso (T 'Imagen') {
         $antes = Format-Imagen (Read-VideoIni $ini)
-        $quiero = "$Ancho x $Alto en $(if ($PantallaCompleta) { 'pantalla completa' } else { 'ventana' })"
+        $quiero = Format-Imagen ([pscustomobject]@{ Texto = "$Ancho x $Alto"; Completa = $PantallaCompleta })
         Set-VideoIni $ini $Ancho $Alto $PantallaCompleta
         Confirm-Cambio (Format-Imagen (Read-VideoIni $ini)) $quiero
-        New-Paso 'Imagen' 'ok' $quiero (Get-Nota $antes $quiero 'el archivo del juego')
+        New-Paso (T 'Imagen') 'ok' $quiero (Get-Nota $antes $quiero (T 'en el archivo del juego'))
     }
 
-    Invoke-Paso 'Gráfica' {
+    Invoke-Paso (T 'Gráfica') {
         $antes = Format-Pref (Get-PrefGpu $Exe)
         if (-not (Test-Path $ClaveGpu)) { New-Item $ClaveGpu -Force | Out-Null }
         New-ItemProperty $ClaveGpu -Name $Exe -Value 'GpuPreference=2;' -PropertyType String -Force | Out-Null
         Confirm-Cambio (Get-PrefGpu $Exe) 'GpuPreference=2;'
-        New-Paso 'Gráfica' 'ok' ($Equipo.Gpu.Nombre -replace '^(NVIDIA|AMD|Intel(\(R\))?) ') (Get-Nota $antes 'la más potente' 'Windows')
+        New-Paso (T 'Gráfica') 'ok' ($Equipo.Gpu.Nombre -replace '^(NVIDIA|AMD|Intel(\(R\))?) ') (Get-Nota $antes (T 'la más potente') (T 'en Windows'))
     }
 
     if ($marca -eq 'AMD') {
-        New-Paso 'Límite de FPS' 'manual' "En AMD se pone a mano: mira los pasos para $Fps FPS" 'No puedo ponerlo yo: AMD solo deja a los programas limitar todos los juegos a la vez.'
+        New-Paso (T 'Límite de FPS') 'manual' (T 'En AMD se pone a mano: mira los pasos para {0} FPS' $Fps) (T 'No puedo ponerlo yo: AMD solo deja a los programas limitar todos los juegos a la vez.')
     } else {
-        Invoke-Paso 'Límite de FPS' {
+        Invoke-Paso (T 'Límite de FPS') {
             $antes = Format-Fps (Get-LimiteActual $marca $app).Fps
             Set-Limite $marca $app $Fps   # ya se comprueba dentro
-            New-Paso 'Límite de FPS' 'ok' "$Fps FPS, solo en Matrix DMO" (Get-Nota $antes "$Fps FPS" "el controlador de $marca")
+            New-Paso (T 'Límite de FPS') 'ok' (T '{0} FPS, solo en Matrix DMO' $Fps) (Get-Nota $antes "$Fps FPS" (T 'en el controlador de {0}' $marca))
         }
     }
 
-    Invoke-Paso 'Imagen nítida' {
+    Invoke-Paso (T 'Imagen nítida') {
         if ($Nitidez) {
             Set-Nitidez $Exe
             Confirm-Cambio ("$((Get-Extras '' $Exe).Capas)" -match '\bHIGHDPIAWARE\b') $true
-            New-Paso 'Imagen nítida' 'ok' 'Windows ya no estira el juego' 'Comprobado en las opciones de compatibilidad de Windows.'
+            New-Paso (T 'Imagen nítida') 'ok' (T 'Windows ya no estira el juego') (T 'Comprobado en las opciones de compatibilidad de Windows.')
         }
         else {
             Set-Capas $Exe $b.Extras.Capas
             Confirm-Cambio (Get-Extras '' $Exe).Capas $b.Extras.Capas
-            if ($Equipo.Escala -gt 100) { New-Paso 'Imagen nítida' 'omitido' 'Sin marcar' "Windows amplía tu pantalla al $($Equipo.Escala) %: márcala si ves el juego borroso." }
-            else { New-Paso 'Imagen nítida' 'omitido' 'No hace falta' 'Windows no amplía tu pantalla, así que no emborrona el juego.' }
+            if ($Equipo.Escala -gt 100) { New-Paso (T 'Imagen nítida') 'omitido' (T 'Sin marcar') (T 'Windows amplía tu pantalla al {0} %: márcala si ves el juego borroso.' $Equipo.Escala) }
+            else { New-Paso (T 'Imagen nítida') 'omitido' (T 'No hace falta') (T 'Windows no amplía tu pantalla, así que no emborrona el juego.') }
         }
     }
 
     # Es un ajuste de todo Windows: solo se toca, y se guarda en el respaldo, si de verdad cambia.
     if ($null -ne $ModoJuego) {
-        Invoke-Paso 'Modo de juego' {
+        Invoke-Paso (T 'Modo de juego') {
             $antes = Get-ModoJuego
             if ([bool]$ModoJuego -ne ($antes -ne 0)) {
                 if ($null -eq $b.ModoJuego) {
@@ -606,32 +608,32 @@ function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$P
                 Set-ModoJuego ([int][bool]$ModoJuego)
                 Confirm-Cambio (Get-ModoJuego) ([int][bool]$ModoJuego)
             }
-            $que = if ($ModoJuego) { 'Activado' } else { 'Desactivado' }
-            New-Paso 'Modo de juego' 'ok' "$que para todos tus juegos" (Get-Nota $(if ($antes -ne 0) { 'Activado' } else { 'Desactivado' }) $que 'Windows')
+            $que = if ($ModoJuego) { T 'Activado' } else { T 'Desactivado' }
+            New-Paso (T 'Modo de juego') 'ok' $(if ($ModoJuego) { T 'Activado para todos tus juegos' } else { T 'Desactivado para todos tus juegos' }) (Get-Nota $(if ($antes -ne 0) { T 'Activado' } else { T 'Desactivado' }) $que (T 'en Windows'))
         }
     }
 
     if ($marca -ne 'NVIDIA') {
-        New-Paso 'Extras de NVIDIA' 'omitido' 'No disponibles' "Máximo rendimiento y VSync solo los puedo cambiar en gráficas NVIDIA. La tuya es $marca."
+        New-Paso (T 'Extras de NVIDIA') 'omitido' (T 'No disponibles') (T 'Máximo rendimiento y VSync solo los puedo cambiar en gráficas NVIDIA. La tuya es {0}.' $marca)
         return
     }
-    Invoke-Paso 'Extras de NVIDIA' {
+    Invoke-Paso (T 'Extras de NVIDIA') {
         $conVSync = $VSync -and $PantallaCompleta   # en ventana Windows ya evita la imagen cortada
         $antes = Get-Extras $marca $Exe
         Set-ExtrasNvidia $app $Energia $conVSync $b.Extras
         $ahora = Get-Extras $marca $Exe
-        Invoke-Paso 'Máximo rendimiento' {
+        Invoke-Paso (T 'Máximo rendimiento') {
             $quiero = if ($Energia) { [MatrixDmo.Nvidia]::ENERGIA_MAXIMA } else { $b.Extras.Energia }
             Confirm-Cambio $ahora.Energia $quiero
-            if ($Energia) { New-Paso 'Máximo rendimiento' 'ok' 'Activado, solo en Matrix DMO' (Get-Nota $(if ($antes.Energia -eq $quiero) { 'Activado' } else { 'desactivado' }) 'Activado' 'el controlador de NVIDIA') }
-            else { New-Paso 'Máximo rendimiento' 'omitido' 'Sin marcar' 'Márcalo solo si notas tirones: gasta y calienta más.' }
+            if ($Energia) { New-Paso (T 'Máximo rendimiento') 'ok' (T 'Activado, solo en Matrix DMO') (Get-Nota $(if ($antes.Energia -eq $quiero) { T 'Activado' } else { T 'desactivado' }) (T 'Activado') (T 'en el controlador de {0}' 'NVIDIA')) }
+            else { New-Paso (T 'Máximo rendimiento') 'omitido' (T 'Sin marcar') (T 'Márcalo solo si notas tirones: gasta y calienta más.') }
         }
         Invoke-Paso 'VSync' {
             $quiero = if ($conVSync) { [MatrixDmo.Nvidia]::VSYNC_ACTIVADO } else { $b.Extras.VSync }
             Confirm-Cambio $ahora.VSync $quiero
-            if ($conVSync) { New-Paso 'VSync' 'ok' 'Activado, solo en Matrix DMO' (Get-Nota $(if ($antes.VSync -eq $quiero) { 'Activado' } else { 'desactivado' }) 'Activado' 'el controlador de NVIDIA') }
-            elseif ($VSync) { New-Paso 'VSync' 'omitido' 'No se aplica en ventana' 'Ahí Windows ya evita la imagen cortada. Solo sirve en pantalla completa.' }
-            else { New-Paso 'VSync' 'omitido' 'Sin marcar' 'Márcalo si juegas en pantalla completa y ves la imagen cortada.' }
+            if ($conVSync) { New-Paso 'VSync' 'ok' (T 'Activado, solo en Matrix DMO') (Get-Nota $(if ($antes.VSync -eq $quiero) { T 'Activado' } else { T 'desactivado' }) (T 'Activado') (T 'en el controlador de {0}' 'NVIDIA')) }
+            elseif ($VSync) { New-Paso 'VSync' 'omitido' (T 'No se aplica en ventana') (T 'Ahí Windows ya evita la imagen cortada. Solo sirve en pantalla completa.') }
+            else { New-Paso 'VSync' 'omitido' (T 'Sin marcar') (T 'Márcalo si juegas en pantalla completa y ves la imagen cortada.') }
         }
     }
 }
@@ -643,39 +645,39 @@ function Invoke-Fabrica($Equipo, [string]$Exe) {
     $b = Get-Respaldo $marca $Exe $true
 
     # Los valores con los que el launcher crea VideoSettings.ini la primera vez.
-    Invoke-Paso 'Imagen' {
+    Invoke-Paso (T 'Imagen') {
         $ini = Get-RutaIni $Exe
         $antes = Format-Imagen (Read-VideoIni $ini)
-        $quiero = '1024 x 768 en pantalla completa'
+        $quiero = Format-Imagen ([pscustomobject]@{ Texto = '1024 x 768'; Completa = $true })
         Set-VideoIni $ini 1024 768 $true
         Confirm-Cambio (Format-Imagen (Read-VideoIni $ini)) $quiero
-        New-Paso 'Imagen' 'ok' $quiero (Get-Nota $antes $quiero 'el archivo del juego')
+        New-Paso (T 'Imagen') 'ok' $quiero (Get-Nota $antes $quiero (T 'en el archivo del juego'))
     }
 
-    Invoke-Paso 'Gráfica' {
+    Invoke-Paso (T 'Gráfica') {
         $antes = Format-Pref (Get-PrefGpu $Exe)
         (Get-Item $ClaveGpu -ErrorAction SilentlyContinue) | Remove-ItemProperty -Name $Exe -ErrorAction SilentlyContinue
         Confirm-Cambio (Get-PrefGpu $Exe) ''
-        New-Paso 'Gráfica' 'ok' 'La que elija Windows' (Get-Nota $antes 'la que elija Windows' 'Windows')
+        New-Paso (T 'Gráfica') 'ok' (T 'La que elija Windows') (Get-Nota $antes (T 'la que elija Windows') (T 'en Windows'))
     }
 
-    if ($marca -eq 'AMD') { New-Paso 'Límite de FPS' 'manual' 'Si activaste Radeon Chill, desactívalo en AMD Software' }
+    if ($marca -eq 'AMD') { New-Paso (T 'Límite de FPS') 'manual' (T 'Si activaste Radeon Chill, desactívalo en AMD Software') }
     else {
-        Invoke-Paso 'Límite de FPS' {
+        Invoke-Paso (T 'Límite de FPS') {
             $antes = (Get-LimiteActual $marca $app).Fps
             if ($marca -eq 'NVIDIA' -or $antes -ge 0) {
                 Reset-Limite $marca $app ([pscustomobject]@{ Fps = -1; Perfil = $false }) ([pscustomobject]@{ Energia = -1; VSync = -1 })
             }
-            Confirm-Cambio (Format-Fps (Get-LimiteActual $marca $app).Fps) 'sin límite'
-            New-Paso 'Límite de FPS' 'ok' 'Sin límite' (Get-Nota (Format-Fps $antes) 'sin límite' "el controlador de $marca")
+            Confirm-Cambio (Format-Fps (Get-LimiteActual $marca $app).Fps) (T 'sin límite')
+            New-Paso (T 'Límite de FPS') 'ok' (T 'Sin límite') (Get-Nota (Format-Fps $antes) (T 'sin límite') (T 'en el controlador de {0}' $marca))
         }
     }
 
-    Invoke-Paso 'Opciones extra' {
+    Invoke-Paso (T 'Opciones extra') {
         Set-Capas $Exe $null
         $x = Get-Extras $marca $Exe
         Confirm-Cambio "$($x.Capas)|$($x.Energia)|$($x.VSync)" '|-1|-1'
-        New-Paso 'Opciones extra' 'ok' 'Quitadas' 'Comprobado: no queda ninguna puesta en el juego.'
+        New-Paso (T 'Opciones extra') 'ok' (T 'Quitadas') (T 'Comprobado: no queda ninguna puesta en el juego.')
     }
 
     # El Modo de juego es de todo Windows: solo se devuelve si lo cambio este programa.
@@ -683,48 +685,48 @@ function Invoke-Fabrica($Equipo, [string]$Exe) {
 }
 
 function Reset-ModoJuego([int]$Valor) {
-    Invoke-Paso 'Modo de juego' {
+    Invoke-Paso (T 'Modo de juego') {
         Set-ModoJuego $Valor
         Confirm-Cambio (Get-ModoJuego) $Valor
-        New-Paso 'Modo de juego' 'ok' 'Como lo tenías' "$(if ($Valor -ne 0) { 'Activado' } else { 'Desactivado' }). Comprobado en Windows."
+        New-Paso (T 'Modo de juego') 'ok' (T 'Como lo tenías') (T '{0}. Comprobado en Windows.' $(if ($Valor -ne 0) { T 'Activado' } else { T 'Desactivado' }))
     }
 }
 
 function Invoke-Restaurar {
-    if (-not (Test-Path -LiteralPath $ArchivoBackup)) { throw 'No hay nada que restaurar.' }
+    if (-not (Test-Path -LiteralPath $ArchivoBackup)) { throw (T 'No hay nada que restaurar.') }
     $b = Get-Content -LiteralPath $ArchivoBackup -Raw -Encoding UTF8 | ConvertFrom-Json
     $app = (Split-Path $b.Exe -Leaf).ToLower()
     $fallos = 0
     & {
-        Invoke-Paso 'Imagen' {
+        Invoke-Paso (T 'Imagen') {
             $ini = Get-RutaIni $b.Exe
             if ($b.Ini) { [IO.File]::WriteAllBytes($ini, [Convert]::FromBase64String($b.Ini)) }
             elseif (Test-Path -LiteralPath $ini) { Remove-Item -LiteralPath $ini }
             $hay = if (Test-Path -LiteralPath $ini) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($ini)) }
-            if ("$hay" -ne "$($b.Ini)") { Confirm-Cambio (Format-Imagen (Read-VideoIni $ini)) 'lo que tenías' }
-            New-Paso 'Imagen' 'ok' 'Como la tenías' "Ahora: $(Format-Imagen (Read-VideoIni $ini)). Comprobado en el archivo del juego."
+            if ("$hay" -ne "$($b.Ini)") { Confirm-Cambio (Format-Imagen (Read-VideoIni $ini)) (T 'lo que tenías') }
+            New-Paso (T 'Imagen') 'ok' (T 'Como la tenías') (T 'Ahora: {0}. Comprobado {1}.' (Format-Imagen (Read-VideoIni $ini)) (T 'en el archivo del juego'))
         }
-        Invoke-Paso 'Gráfica' {
+        Invoke-Paso (T 'Gráfica') {
             if ($b.GpuPref) { New-ItemProperty $ClaveGpu -Name $b.Exe -Value $b.GpuPref -PropertyType String -Force | Out-Null }
             else { (Get-Item $ClaveGpu -ErrorAction SilentlyContinue) | Remove-ItemProperty -Name $b.Exe -ErrorAction SilentlyContinue }
             Confirm-Cambio (Get-PrefGpu $b.Exe) $b.GpuPref
-            New-Paso 'Gráfica' 'ok' 'Como la tenías' "Ahora: $(Format-Pref $b.GpuPref). Comprobado en Windows."
+            New-Paso (T 'Gráfica') 'ok' (T 'Como la tenías') (T 'Ahora: {0}. Comprobado {1}.' (Format-Pref $b.GpuPref) (T 'en Windows'))
         }
-        Invoke-Paso 'Límite de FPS' {
+        Invoke-Paso (T 'Límite de FPS') {
             Reset-Limite $b.Marca $app $b.Limite $b.Extras
-            if ($b.Marca -eq 'AMD') { New-Paso 'Límite de FPS' 'manual' 'Si activaste Radeon Chill, desactívalo en AMD Software' }
+            if ($b.Marca -eq 'AMD') { New-Paso (T 'Límite de FPS') 'manual' (T 'Si activaste Radeon Chill, desactívalo en AMD Software') }
             else {
                 $antes = Format-Fps $b.Limite.Fps
                 Confirm-Cambio (Format-Fps (Get-LimiteActual $b.Marca $app).Fps) $antes
-                New-Paso 'Límite de FPS' 'ok' 'Como lo tenías' "Ahora: $antes. Comprobado en el controlador de $($b.Marca)."
+                New-Paso (T 'Límite de FPS') 'ok' (T 'Como lo tenías') (T 'Ahora: {0}. Comprobado {1}.' $antes (T 'en el controlador de {0}' $b.Marca))
             }
         }
         if ($b.Extras) {
-            Invoke-Paso 'Opciones extra' {
+            Invoke-Paso (T 'Opciones extra') {
                 Set-Capas $b.Exe $b.Extras.Capas
                 $x = Get-Extras $b.Marca $b.Exe
                 Confirm-Cambio "$($x.Capas)|$($x.Energia)|$($x.VSync)" "$($b.Extras.Capas)|$($b.Extras.Energia)|$($b.Extras.VSync)"
-                New-Paso 'Opciones extra' 'ok' 'Como las tenías' 'Comprobadas una a una.'
+                New-Paso (T 'Opciones extra') 'ok' (T 'Como las tenías') (T 'Comprobadas una a una.')
             }
         }
         if ($null -ne $b.ModoJuego) { Reset-ModoJuego $b.ModoJuego }
@@ -741,7 +743,7 @@ function Get-UltimaVersion {
     $r.AllowAutoRedirect = $false; $r.Timeout = 10000; $r.UserAgent = 'MatrixDMO-Optimizador'
     $resp = $r.GetResponse()
     try { $destino = $resp.Headers['Location'] } finally { $resp.Close() }
-    if ($destino -notmatch '/releases/tag/v(\d+\.\d+\.\d+)$') { throw 'GitHub no devolvió ninguna versión.' }
+    if ($destino -notmatch '/releases/tag/v(\d+\.\d+\.\d+)$') { throw (T 'GitHub no devolvió ninguna versión.') }
     [version]$Matches[1]
 }
 
@@ -751,17 +753,17 @@ function Save-Zip([version]$V, [string]$Archivo) {
 }
 
 function Test-Descarga([string]$Carpeta, [version]$V) {
-    foreach ($f in 'Optimizador.cmd', 'src\Interfaz.ps1', 'src\Nucleo.ps1', 'src\Nativo.cs') {
-        if (-not (Test-Path -LiteralPath (Join-Path $Carpeta $f))) { throw "La descarga está incompleta: falta $f." }
+    foreach ($f in 'Optimizador.cmd', 'src\Interfaz.ps1', 'src\Nucleo.ps1', 'src\Idiomas.ps1', 'src\Nativo.cs') {
+        if (-not (Test-Path -LiteralPath (Join-Path $Carpeta $f))) { throw (T 'La descarga está incompleta: falta {0}.' $f) }
     }
     foreach ($f in Get-ChildItem -LiteralPath $Carpeta -Recurse -Filter *.ps1) {
         $errores = $null
         [void][Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errores)
-        if ($errores) { throw "La descarga está dañada: $($f.Name)." }
+        if ($errores) { throw (T 'La descarga está dañada: {0}.' $f.Name) }
     }
     # Si el numero no coincide, se ofreceria la misma actualizacion una y otra vez.
     if ([IO.File]::ReadAllText((Join-Path $Carpeta 'src\Nucleo.ps1')) -notmatch "(?m)^\`$Version\s*=\s*'$([regex]::Escape("$V"))'") {
-        throw "La descarga no corresponde a la versión $V."
+        throw (T 'La descarga no corresponde a la versión {0}.' $V)
     }
 }
 
@@ -772,9 +774,9 @@ function Install-Version([version]$V, [string]$Destino) {
         Save-Zip $V "$tmp\v.zip"
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         try { [IO.Compression.ZipFile]::ExtractToDirectory("$tmp\v.zip", "$tmp\zip") }
-        catch { throw 'La descarga está dañada. Inténtalo otra vez.' }
+        catch { throw (T 'La descarga está dañada. Inténtalo otra vez.') }
         $nuevo = (Get-ChildItem -LiteralPath "$tmp\zip" -Directory | Select-Object -First 1).FullName
-        if (-not $nuevo) { throw 'La descarga está vacía.' }
+        if (-not $nuevo) { throw (T 'La descarga está vacía.') }
         Test-Descarga $nuevo $V
 
         $rutas = @(Get-ChildItem -LiteralPath $nuevo -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($nuevo.Length + 1) })
@@ -783,7 +785,7 @@ function Install-Version([version]$V, [string]$Destino) {
         try { foreach ($f in $rutas) { Copy-Archivo (Join-Path $nuevo $f) (Join-Path $Destino $f) } }
         catch {
             foreach ($f in $previos) { try { Copy-Archivo (Join-Path "$tmp\antes" $f) (Join-Path $Destino $f) } catch { } }
-            throw 'No pude cambiar los archivos, así que sigues con la versión que tenías. Mueve la carpeta al Escritorio e inténtalo otra vez.'
+            throw (T 'No pude cambiar los archivos, así que sigues con la versión que tenías. Mueve la carpeta al Escritorio e inténtalo otra vez.')
         }
     }
     finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }

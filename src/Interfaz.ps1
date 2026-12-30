@@ -4,7 +4,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 # La consola esta oculta: un fallo al arrancar debe verse.
 trap {
     if (Get-Command Write-Registro -ErrorAction SilentlyContinue) { Write-Registro "[error] El programa se cerró: $(Get-Tecnico $_)" }
-    [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit 1
+    [void][Windows.MessageBox]::Show("$_", 'Matrix DMO'); exit 1
 }
 . (Join-Path $PSScriptRoot 'Nucleo.ps1')
 
@@ -178,7 +178,9 @@ trap {
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="luz" Property="Opacity" Value="0.8"/><Setter TargetName="marco" Property="Opacity" Value="1"/><Setter TargetName="fondo" Property="Opacity" Value="0.14"/>
               </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="marco" Property="Opacity" Value="1"/></Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="fondo" Property="Opacity" Value="0.35"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -209,6 +211,15 @@ trap {
           <Style TargetType="DockPanel"><Style.Triggers><DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False"><Setter Property="Opacity" Value="0.6"/></DataTrigger></Style.Triggers></Style>
         </DockPanel.Style>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,4,0">
+          <Button x:Name="Idioma" Style="{StaticResource Mando}" Margin="0,0,16,0" Focusable="True" FocusVisualStyle="{x:Null}" ToolTip="Idioma" AutomationProperties.Name="Idioma">
+            <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="14" RenderTransformOrigin="0.5,0.5"><TextBlock.RenderTransform><RotateTransform x:Name="GiroTuerca"/></TextBlock.RenderTransform></TextBlock>
+          </Button>
+          <Popup x:Name="MenuIdioma" PlacementTarget="{Binding ElementName=Idioma}" Placement="Bottom" HorizontalOffset="-100" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+            <Border Background="#080C12" BorderBrush="#6FE3F5" BorderThickness="1" Margin="14,6,14,14" Padding="12,10,12,6">
+              <Border.Effect><DropShadowEffect Color="#6FE3F5" BlurRadius="14" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
+              <StackPanel x:Name="ListaMenu" Width="216" KeyboardNavigation.DirectionalNavigation="Cycle"><TextBlock Text="Idioma" FontFamily="Consolas" FontSize="12.5" Foreground="#6FE3F5" Margin="2,0,0,8"/></StackPanel>
+            </Border>
+          </Popup>
           <Button x:Name="Minimizar" Style="{StaticResource Mando}" ToolTip="Minimizar" AutomationProperties.Name="Minimizar"><Path Data="M0,9 H12" Style="{StaticResource Trazo}"/></Button>
           <Button x:Name="Maximizar" Style="{StaticResource Mando}" ToolTip="Maximizar" AutomationProperties.Name="Maximizar"><Path x:Name="TrazoMax" Data="M1,4.5 V1 H4.5 M7.5,1 H11 V4.5 M11,7.5 V11 H7.5 M4.5,11 H1 V7.5" Style="{StaticResource Trazo}"/></Button>
           <Button x:Name="CerrarVentana" Style="{StaticResource Mando}" Foreground="#FF7A85" ToolTip="Cerrar" AutomationProperties.Name="Cerrar"><Path Data="M1,1 L11,11 M11,1 L1,11" Style="{StaticResource Trazo}"/></Button>
@@ -217,7 +228,7 @@ trap {
         <TextBlock Text="Optimizador de Matrix DMO" FontFamily="Consolas" FontSize="13" Foreground="#A3ADBE" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
       </DockPanel>
     </Border>
-    <Grid Grid.Row="1">
+    <Grid x:Name="Contenido" Grid.Row="1">
     <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition/></Grid.ColumnDefinitions>
 
     <!-- Izquierda: el equipo -->
@@ -395,6 +406,25 @@ trap {
       </ScrollViewer>
     </DockPanel>
     </Grid>
+
+    <!-- La primera vez: elegir idioma. La barra de la ventana queda libre para moverla o cerrarla -->
+    <Grid x:Name="Bienvenida" Grid.Row="1" Background="#E60B0F16" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Cycle">
+      <Grid Width="400" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Border Background="#080C12"><Border.Effect><DropShadowEffect Color="#6FE3F5" BlurRadius="26" ShadowDepth="0" Opacity="0.5"/></Border.Effect></Border>
+        <Border Background="#080C12" BorderBrush="#28404B" BorderThickness="1" Padding="30,24,30,22">
+          <StackPanel>
+            <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="34" Foreground="#6FE3F5" HorizontalAlignment="Center"/>
+            <TextBlock Text="Elige tu idioma" FontSize="21" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,18"/>
+            <StackPanel x:Name="ListaBienvenida"/>
+            <TextBlock Text="Puedes cambiarlo cuando quieras con la tuerca de arriba." Style="{StaticResource Nota}" TextAlignment="Center" Margin="0,8,0,0"/>
+          </StackPanel>
+        </Border>
+        <Path Data="M1,17 V1 H17" Stroke="#6FE3F5" StrokeThickness="2" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+        <Path Data="M0,1 H16 V17" Stroke="#6FE3F5" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+        <Path Data="M1,0 V16 H17" Stroke="#6FE3F5" StrokeThickness="2" HorizontalAlignment="Left" VerticalAlignment="Bottom"/>
+        <Path Data="M0,16 H16 V0" Stroke="#6FE3F5" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
+      </Grid>
+    </Grid>
   </Grid>
 </Window>
 '@
@@ -425,10 +455,21 @@ $ui.Aro.Stroke = $Luz
     $s.Margin = '1.5,0'; $s.RenderTransform = New-Object Windows.Media.SkewTransform -20, 0
     [void]$ui.Segmentos.Children.Add($s)
 }
-$ui.Version.Text = "Versión $Version"
-$ventana.Title = "Optimizador de Matrix DMO $Version"
+# Los textos fijos del diseño, para poder cambiarlos de idioma sin volver a crear la ventana.
+$Fijos = New-Object Collections.ArrayList
+function Find-Fijos($De) {
+    foreach ($o in [Windows.LogicalTreeHelper]::GetChildren($De)) {
+        if ($o -isnot [Windows.DependencyObject]) { continue }
+        foreach ($p in [Windows.Controls.TextBlock]::TextProperty, [Windows.Controls.ContentControl]::ContentProperty, [Windows.FrameworkElement]::ToolTipProperty, [Windows.Automation.AutomationProperties]::NameProperty) {
+            $v = $o.ReadLocalValue($p)
+            if ($v -is [string] -and $Textos.ContainsKey($v)) { [void]$Fijos.Add(@($o, $p, $v)) }
+        }
+        Find-Fijos $o
+    }
+}
+Find-Fijos $ventana
 $estado = @{ Hecho = $null; Huella = $null; Aplicado = $false; Abierto = $false; AvisoAbierto = $false; Equipo = $null; Rec = $null; Exe = $null; Launcher = $null; Fps = 60; Perfiles = @(); Ocupado = $false; Nueva = $null; AlConfirmar = $null
-    Trabajando = $false; Cerrar = $false; Reposo = $true; Cuadro = $null
+    Detectando = $false; Trabajando = $false; Cerrar = $false; Reposo = $true; Cuadro = $null; TuercaAbre = $true
     Animar = -not $SoloCrear -and [Windows.SystemParameters]::ClientAreaAnimation }   # respeta "Efectos de animación" de Windows
 
 function Get-Eleccion {
@@ -439,7 +480,8 @@ function Get-Eleccion {
 
 function Get-Huella {
     # Lo que hay puesto de verdad y se lee al instante: sirve para notar si algo lo cambia por fuera.
-    "$(Format-Imagen (Read-VideoIni (Get-RutaIni $estado.Exe)))|$(Get-PrefGpu $estado.Exe)|$((Get-Extras '' $estado.Exe).Capas)|$(Get-ModoJuego)"
+    $v = Read-VideoIni (Get-RutaIni $estado.Exe)
+    "$($v.Texto)|$($v.Completa)|$(Get-PrefGpu $estado.Exe)|$((Get-Extras '' $estado.Exe).Capas)|$(Get-ModoJuego)"
 }
 
 function Set-Hecho([string]$Eleccion) {
@@ -450,31 +492,34 @@ function Set-Hecho([string]$Eleccion) {
 function Update-Botones {
     $modo = $ui.Ventana.IsChecked -or $ui.Completa.IsChecked
     $ui.Aplicar.IsEnabled = [bool]($estado.Equipo -and $estado.Equipo.Gpu -and $estado.Exe -and $modo)
-    $ui.Aplicar.Content = if (-not $estado.Equipo) { 'Detectando...' } elseif (-not $estado.Exe) { 'Elige la carpeta del juego' }
-                          elseif (-not $modo) { 'Elige ventana o pantalla completa' } else { 'Aplicar' }
+    $ui.Aplicar.Content = if (-not $estado.Equipo -or $estado.Detectando) { T 'Detectando...' } elseif (-not $estado.Exe) { T 'Elige la carpeta del juego' }
+                          elseif (-not $modo) { T 'Elige ventana o pantalla completa' } else { T 'Aplicar' }
     # Ya aplicado: no hay nada que repetir hasta que cambie algun ajuste.
     $antes = $estado.Aplicado
     $estado.Aplicado = [bool]($estado.Hecho -and $ui.Aplicar.IsEnabled -and $estado.Hecho -eq (Get-Eleccion))
     if ($estado.Aplicado) {
         $amd = $estado.Equipo.Gpu.Marca -eq 'AMD'
-        $ui.Aplicar.Content = if ($amd) { 'Ver los pasos de AMD' } else { 'Cambios aplicados' }
+        $ui.Aplicar.Content = if ($amd) { T 'Ver los pasos de AMD' } else { T 'Cambios aplicados' }
         $ui.Aplicar.IsEnabled = $amd
     }
     if ($antes -ne $estado.Aplicado -and $estado.Reposo -and -not $estado.Trabajando) { Show-Reposo }
     $ui.Restaurar.IsEnabled = Test-Path -LiteralPath $ArchivoBackup
     $ui.Fabrica.IsEnabled = [bool]($estado.Equipo -and $estado.Exe)
     $ui.VSync.IsEnabled = [bool]$ui.Completa.IsChecked
+    $ui.Idioma.IsEnabled = -not $estado.Trabajando
     if ($estado.Trabajando) { $ui.Aplicar.IsEnabled = $ui.Restaurar.IsEnabled = $ui.Fabrica.IsEnabled = $false }
     $ui.Reflejo.Visibility = if ($ui.Aplicar.IsEnabled) { 'Visible' } else { 'Collapsed' }
 }
 
 function Update-NotaModoJuego {
     $si = $ui.ModoJuego.IsChecked
-    $ui.NotaModoJuego.Text = if ($si) { 'Da prioridad al juego frente a otros programas. Vale para todos tus juegos.' }
-        elseif ((Get-ModoJuego) -eq 0) { 'Está apagado en tu PC. Actívalo: da prioridad al juego. Vale para todos tus juegos.' }
-        else { 'Se apagará al pulsar Aplicar. Vale para todos tus juegos.' }
+    $ui.NotaModoJuego.Text = if ($si) { T 'Da prioridad al juego frente a otros programas. Vale para todos tus juegos.' }
+        elseif ((Get-ModoJuego) -eq 0) { T 'Está apagado en tu PC. Actívalo: da prioridad al juego. Vale para todos tus juegos.' }
+        else { T 'Se apagará al pulsar Aplicar. Vale para todos tus juegos.' }
     $ui.NotaModoJuego.Foreground = if ($si) { '#A3ADBE' } else { '#FFC670' }
 }
+
+function Update-NotaNitidez { $ui.NotaNitidez.Text = T 'Evita que Windows, al {0} %, emborrone el juego. Sus textos pueden salir más pequeños.' $estado.Equipo.Escala }
 
 function Update-Extras($Leido) {
     # Muestra solo lo que sirve en este PC, marcado segun lo que ya este puesto.
@@ -487,7 +532,7 @@ function Update-Extras($Leido) {
     $ui.Extras.Visibility = 'Visible'
     $ui.ModoJuego.IsChecked = (Get-ModoJuego) -ne 0
     Update-NotaModoJuego
-    $ui.NotaNitidez.Text = "Evita que Windows, al $($e.Escala) %, emborrone el juego. Sus textos pueden salir más pequeños."
+    Update-NotaNitidez
     $ui.Nitidez.IsChecked = $false; $ui.Energia.IsChecked = $false; $ui.VSync.IsChecked = $false
     if (-not $estado.Exe) { return }
     try {
@@ -505,10 +550,10 @@ function Update-Perfil {
     $actual = $estado.Perfiles | Where-Object { $_.Fps -eq $estado.Fps -and $_.Resolucion.Texto -eq $ui.Res.SelectedItem.Texto } | Select-Object -First 1
     foreach ($n in $Perfiles.Keys) { $ui[$n].IsChecked = [bool]($actual -and $actual.Nombre -eq $n) }
     $estado.Ocupado = $false
-    $ui.Consejo.Text = if ($estado.Fps -gt $estado.Equipo.Hz) { "Tu pantalla muestra $($estado.Equipo.Hz) FPS como máximo: subir más solo gasta recursos." }
-        elseif (-not $actual) { 'Ajuste a tu medida.' }
-        elseif ($actual.Nombre -eq 'Calidad') { 'Si no llega a esos FPS o notas tirones, vuelve a Equilibrado.' }
-        else { 'Puedes afinar la resolución y los FPS a tu gusto.' }
+    $ui.Consejo.Text = if ($estado.Fps -gt $estado.Equipo.Hz) { T 'Tu pantalla muestra {0} FPS como máximo: subir más solo gasta recursos.' $estado.Equipo.Hz }
+        elseif (-not $actual) { T 'Ajuste a tu medida.' }
+        elseif ($actual.Nombre -eq 'Calidad') { T 'Si no llega a esos FPS o notas tirones, vuelve a Equilibrado.' }
+        else { T 'Puedes afinar la resolución y los FPS a tu gusto.' }
     Update-Botones
 }
 
@@ -543,10 +588,14 @@ $reloj.Add_Tick({ $reloj.Stop(); $estado.Cuadro.Continue = $false })
 function Wait-Cuadro([int]$Ms, [switch]$Siempre) {
     # Espera sin congelar la ventana.
     if (-not $Siempre -and (-not $estado.Animar -or $estado.Cerrar)) { return }
+    $fuera = $estado.Cuadro
     $estado.Cuadro = New-Object Windows.Threading.DispatcherFrame
     $reloj.Interval = [timespan]::FromMilliseconds($Ms)
     $reloj.Start()
     [Windows.Threading.Dispatcher]::PushFrame($estado.Cuadro)
+    # Un clic puede empezar otra espera dentro de esta: al salir hay que soltar tambien la de fuera.
+    if ($fuera) { $fuera.Continue = $false }
+    $estado.Cuadro = $fuera
 }
 
 # El controlador de la grafica tarda casi medio segundo en responder. Los cambios se hacen
@@ -555,7 +604,7 @@ $motor = [runspacefactory]::CreateRunspace()
 $motor.ApartmentState = 'STA'; $motor.ThreadOptions = 'ReuseThread'
 $motor.Open()
 $carga = [powershell]::Create(); $carga.Runspace = $motor
-[void]$carga.AddScript('param($Nucleo) . $Nucleo').AddArgument((Join-Path $PSScriptRoot 'Nucleo.ps1')).BeginInvoke()
+[void]$carga.AddScript('param($Nucleo, $Comun) . $Nucleo; $Lengua = $Comun').AddArgument((Join-Path $PSScriptRoot 'Nucleo.ps1')).AddArgument($Lengua).BeginInvoke()
 
 function Invoke-Motor([string]$Orden, [object[]]$Datos) {
     # Entrega cada resultado en cuanto sale.
@@ -714,23 +763,31 @@ function Update-Jugar {
     if (-not $si) { return }
     $abierto = [bool](Test-JuegoAbierto $estado.Exe $estado.Launcher)
     $ui.Jugar.IsEnabled = -not $abierto
-    $ui.Jugar.Content = if ($abierto) { 'Juego abierto' } elseif ($estado.Launcher) { 'Abrir Matrix DMO' } else { 'Buscar launcher' }
+    $ui.Jugar.Content = if ($abierto) { T 'Juego abierto' } elseif ($estado.Launcher) { T 'Abrir Matrix DMO' } else { T 'Buscar launcher' }
 }
 
 function Show-Botones([string]$Confirmar) {
     if ($Confirmar) { $ui.Confirmar.Content = $Confirmar; $ui.Confirmar.Visibility = 'Visible' }
-    $ui.Volver.Content = if ($Confirmar) { 'Cancelar' } else { 'Cerrar' }
+    $ui.Volver.Content = if ($Confirmar) { T 'Cancelar' } else { T 'Cerrar' }
     $ui.Volver.Visibility = 'Visible'
     Update-Jugar
     [void]$ui.Volver.Focus()
 }
 
 function Get-TextoAbierto {
-    $que = if ((Get-Abierto $estado.Exe $estado.Launcher) -eq 'launcher') { 'launcher' } else { 'juego' }
-    "El $que está abierto"
-    "Cierra el $que, por favor, para poder aplicar los cambios."
-    if ($que -eq 'juego') { 'El juego solo lee estos ajustes al arrancar: con él abierto no harían efecto.' }
-    else { 'El launcher guarda estas mismas opciones y podría deshacer los cambios.' }
+    # Titulo, que hacer, por que y como resumirlo.
+    if ((Get-Abierto $estado.Exe $estado.Launcher) -eq 'launcher') {
+        T 'El launcher está abierto'
+        T 'Cierra el launcher, por favor, para poder aplicar los cambios.'
+        T 'El launcher guarda estas mismas opciones y podría deshacer los cambios.'
+        T 'launcher abierto'
+    }
+    else {
+        T 'El juego está abierto'
+        T 'Cierra el juego, por favor, para poder aplicar los cambios.'
+        T 'El juego solo lee estos ajustes al arrancar: con él abierto no harían efecto.'
+        T 'juego abierto'
+    }
 }
 
 function Update-Abierto {
@@ -740,44 +797,44 @@ function Update-Abierto {
         # El launcher o Windows cambiaron algo: se puede volver a aplicar.
         Set-Hecho $null
         Update-Botones
-        if ($estado.Reposo) { Show-Reposo 'Algo cambió tus ajustes fuera del programa. Pulsa Aplicar para volver a ponerlos.' }
+        if ($estado.Reposo) { Show-Reposo (T 'Algo cambió tus ajustes fuera del programa. Pulsa Aplicar para volver a ponerlos.') }
     }
     $a = [bool](Test-JuegoAbierto $estado.Exe $estado.Launcher)
     if ($a -eq $estado.Abierto) { if (-not $espera.IsEnabled) { Update-Jugar }; return }
     $estado.Abierto = $a
     if ($a -and $estado.Reposo) { Show-Reposo }
-    elseif (-not $a -and ($estado.Reposo -or $estado.AvisoAbierto)) { Show-Reposo $(if (-not $estado.Aplicado) { 'Ya está cerrado. Pulsa Aplicar para hacer los cambios.' }) }
+    elseif (-not $a -and ($estado.Reposo -or $estado.AvisoAbierto)) { Show-Reposo $(if (-not $estado.Aplicado) { T 'Ya está cerrado. Pulsa Aplicar para hacer los cambios.' }) }
     else { Update-Jugar }
 }
 
 function Show-Reposo([string]$Mensaje) {
     $estado.Abierto = $estado.Exe -and (Test-JuegoAbierto $estado.Exe $estado.Launcher)
     if ($estado.Abierto -and -not $estado.Aplicado) {
-        $titulo, $pide, $porque = Get-TextoAbierto
-        Reset-Consola 'consola' "$($titulo.Split(' ')[1]) abierto" $Tono.Aviso '!' -Reposo
+        $titulo, $pide, $porque, $breve = Get-TextoAbierto
+        Reset-Consola (T 'consola') $breve $Tono.Aviso '!' -Reposo
         foreach ($l in @("> $titulo", $Tono.Aviso), @($pide, $Tono.Texto), @($porque, '#A3ADBE')) { [void]$ui.Lineas.Children.Add((New-Texto $l[1] $l[0])) }
         Set-Mensaje "$titulo. $pide"
         Update-Jugar
         return
     }
-    Reset-Consola 'consola' 'en espera' $Tono.Trabajo '--' -Reposo
-    $t = if (-not $estado.Equipo) { 'Detectando tu PC...' } elseif (-not $estado.Exe) { 'Pulsa «Cambiar carpeta» y elige el juego.' } elseif ($Mensaje) { $Mensaje } elseif ($estado.Aplicado) { "Tus ajustes ya están aplicados. $(if ($estado.Abierto) { 'A jugar.' } else { 'Solo falta abrir el juego.' })" } else { 'Elige tus ajustes y pulsa Aplicar.' }
+    Reset-Consola (T 'consola') (T 'en espera') $Tono.Trabajo '--' -Reposo
+    $t = if (-not $estado.Equipo -or $estado.Detectando) { T 'Detectando tu PC...' } elseif (-not $estado.Exe) { T 'Pulsa «Cambiar carpeta» y elige el juego.' } elseif ($Mensaje) { $Mensaje } elseif ($estado.Aplicado) { if ($estado.Abierto) { T 'Tus ajustes ya están aplicados. A jugar.' } else { T 'Tus ajustes ya están aplicados. Solo falta abrir el juego.' } } else { T 'Elige tus ajustes y pulsa Aplicar.' }
     [void]$ui.Lineas.Children.Add((New-Texto $Tono.Texto "> $t"))
     Set-Mensaje $t
     Update-Jugar
 }
 
 function Show-Aviso([string]$Titulo, [string]$Texto, [string]$Color = $Tono.Aviso) {
-    Reset-Consola 'aviso' 'detenido' $Color '!'
+    Reset-Consola (T 'aviso') (T 'detenido') $Color '!'
     Set-Mensaje $Titulo
-    Write-Registro "[aviso] $Titulo. $Texto"
+    Write-Registro "[aviso] $(Get-Original $Titulo). $(Get-Original $Texto)"
     Add-Linea "> $Titulo" $Color
     Add-Linea $Texto
     Show-Botones
 }
 
 function Show-Pregunta([string]$Tarea, [string]$Titulo, [string[]]$Texto, [string]$Aviso, [string]$Confirmar, [scriptblock]$AlConfirmar) {
-    Reset-Consola $Tarea 'esperando tu respuesta' $Tono.Aviso '?'
+    Reset-Consola $Tarea (T 'esperando tu respuesta') $Tono.Aviso '?'
     Set-Mensaje $Titulo
     foreach ($l in @("> $Titulo") + $Texto) { [void]$ui.Lineas.Children.Add((New-Texto $(if ($l[0] -eq '>') { $Tono.Aviso } else { $Tono.Texto }) $l)) }
     if ($Aviso) { [void]$ui.Lineas.Children.Add((New-Texto $Tono.Mal $Aviso)) }
@@ -790,7 +847,7 @@ function Show-Final([string]$Titulo, [string]$Color = $Tono.Bien, [string[]]$Mas
     $bien = $Color -eq $Tono.Bien
     Set-Progreso 1
     Set-Tono $Color
-    $ui.Situacion.Text = if ($bien) { 'listo' } else { 'revisa esto' }
+    $ui.Situacion.Text = if ($bien) { T 'listo' } else { T 'revisa esto' }
     if ($estado.Animar) { $ui.Destello.Fill = $Color; $ui.Destello.BeginAnimation([Windows.UIElement]::OpacityProperty, (New-Animacion 0.35 0 0.7)) }
     if ($bien -and $Fps) {
         if ($estado.Animar) { for ($k = 1; $k -lt 12; $k++) { Set-Centro "$([math]::Round($Fps * $k / 12))" 'FPS'; Wait-Cuadro 24 } }
@@ -798,7 +855,7 @@ function Show-Final([string]$Titulo, [string]$Color = $Tono.Bien, [string[]]$Mas
     }
     else { Set-Centro $(if ($bien) { 'OK' } else { '!' }) }
     Set-Mensaje $Titulo
-    Write-Registro "Resultado: $Titulo. $(($Mas | Where-Object { $_ }) -join ' ')"
+    Write-Registro "Resultado: $(Get-Original $Titulo). $(($Mas | Where-Object { $_ } | ForEach-Object { Get-Original $_ }) -join ' ')"
     Add-Linea "> $Titulo" $Color
     foreach ($l in $Mas) { if ($l) { Add-Linea $l $(if ($l[0] -eq '✖') { $Tono.Mal } else { $Tono.Texto }) } }
     Show-Botones
@@ -806,9 +863,9 @@ function Show-Final([string]$Titulo, [string]$Color = $Tono.Bien, [string[]]$Mas
 
 function Get-ResumenFallos($Pasos, [string]$Resto) {
     # Los motivos, juntos al final: quien no suba a leer los pasos tambien los ve.
-    foreach ($p in $Pasos) { if ($p.Estado -eq 'error') { "✖ $($p.Nombre): $($p.Detalle)" } }
+    foreach ($p in $Pasos) { if ($p.Estado -eq 'error') { T '✖ {0}: {1}' $p.Nombre $p.Detalle } }
     $Resto
-    'Todo quedó anotado. Si no se arregla, pulsa «Ver registro» y envíalo.'
+    T 'Todo quedó anotado. Si no se arregla, pulsa «Ver registro» y envíalo.'
 }
 
 function Invoke-Trabajo([string]$Tarea, [string]$Inicio, [int]$Total, [string]$SiFalla, [scriptblock]$Hacer, [scriptblock]$AlTerminar) {
@@ -816,22 +873,22 @@ function Invoke-Trabajo([string]$Tarea, [string]$Inicio, [int]$Total, [string]$S
     $estado.Trabajando = $true
     Update-Botones
     try {
-        Reset-Consola $Tarea 'trabajando' $Tono.Trabajo '0'
+        Reset-Consola $Tarea (T 'trabajando') $Tono.Trabajo '0'
         Update-Efectos
-        Write-Registro "--- $Inicio"
+        Write-Registro "--- $(Get-Original $Inicio)"
         Add-Linea "> $Inicio" $Tono.Trabajo
         $hechos = @()
         & $Hacer | ForEach-Object {
             $n = $hechos.Count
             $hechos += $_
-            Write-Registro "[$($_.Estado)] $($_.Nombre): $((@($_.Detalle, $_.Nota, $_.Tecnico) | Where-Object { $_ }) -join ' | ')"
+            Write-Registro "[$($_.Estado)] $(Get-Original $_.Nombre): $((@($_.Detalle, $_.Nota, $_.Tecnico) | Where-Object { $_ } | ForEach-Object { Get-Original $_ }) -join ' | ')"
             Add-Paso $_ ([math]::Min(1, $n / $Total)) ([math]::Min(1, ($n + 1) / $Total))
         }
         & $AlTerminar $hechos
     }
     catch {
         Write-Registro "[error] $(Get-Tecnico $_)"
-        Show-Final $SiFalla $Tono.Mal (Get-Motivo $_), 'Quedó anotado. Si no se arregla, pulsa «Ver registro» y envíalo.'
+        Show-Final $SiFalla $Tono.Mal (Get-Motivo $_), (T 'Quedó anotado. Si no se arregla, pulsa «Ver registro» y envíalo.')
     }
     finally {
         $estado.Trabajando = $false
@@ -847,9 +904,16 @@ function Update-Basura {
     $b = try { Get-Basura $estado.Exe } catch { $null }
     $ui.Basura.Visibility = if ($b) { 'Visible' } else { 'Collapsed' }
     if (-not $b) { return }
-    $ui.BasuraPeso.Text = if ($b.Total) { Format-Peso $b.Bytes } else { 'Nada que limpiar' }
-    $ui.BasuraNota.Text = 'Informes que el juego guarda en «crashs» cuando falla. No hacen falta para jugar.'
+    $ui.BasuraPeso.Text = if ($b.Total) { Format-Peso $b.Bytes } else { T 'Nada que limpiar' }
+    $ui.BasuraNota.Text = T 'Informes que el juego guarda en «crashs» cuando falla. No hacen falta para jugar.'
     $ui.Limpiar.Visibility = if ($b.Total) { 'Visible' } else { 'Collapsed' }
+}
+
+function Show-Ruta {
+    # Solo las dos ultimas carpetas; la ruta completa sale al pasar el raton.
+    $c = if ($estado.Exe) { Split-Path $estado.Exe }
+    $ui.Ruta.Text = if ($c) { ($c -split '\\' | Select-Object -Last 2) -join '\' } elseif (-not $estado.Equipo -or $estado.Detectando) { T 'Buscando...' } else { T 'No lo encontré. Pulsa «Cambiar carpeta» y elige {0}.' $ExeJuego }
+    $ui.Ruta.ToolTip = $c
 }
 
 function Set-Juego([string]$Exe, $Leido, $Aplicado) {
@@ -858,9 +922,7 @@ function Set-Juego([string]$Exe, $Leido, $Aplicado) {
     Set-Hecho $null
     $estado.Launcher = try { Find-Launcher $Exe } catch { $null }
     if ($estado.Reposo -or $estado.AlConfirmar) { Show-Reposo }   # una pregunta pendiente era sobre la carpeta anterior
-    # Solo las dos ultimas carpetas; la ruta completa sale al pasar el raton.
-    $ui.Ruta.Text = if ($Exe) { ((Split-Path $Exe) -split '\\' | Select-Object -Last 2) -join '\' } else { "No lo encontré. Pulsa «Cambiar carpeta» y elige $ExeJuego." }
-    $ui.Ruta.ToolTip = if ($Exe) { Split-Path $Exe } else { $null }
+    Show-Ruta
     Update-Extras $Leido
     Update-Basura
     if (-not $estado.Equipo) { return }
@@ -875,25 +937,30 @@ function Set-Juego([string]$Exe, $Leido, $Aplicado) {
     Update-Botones
 }
 
-function Set-Equipo($Equipo) {
-    $estado.Equipo = $Equipo
-    $estado.Rec = Get-Recomendacion $Equipo
+function Show-Equipo {
+    $Equipo = $estado.Equipo
     $g = $Equipo.Gpu
-    $nombre = if ($g) { $g.Nombre } else { 'No reconocida' }
+    $nombre = if ($g) { $g.Nombre } else { T 'No reconocida' }
     if ($g -and -not $g.Integrada) { $nombre += " ($([math]::Round($g.VramGB)) GB)" }
     $ui.Cpu.Text = $Equipo.Cpu
     $ui.Gpu.Text = $nombre
     $ui.Ram.Text = "$($Equipo.RamGB) GB"
-    $ui.Pant.Text = "$($Equipo.Ancho) x $($Equipo.Alto) a $($Equipo.Hz) Hz"
-    $ui.Nivel.Text = "Tu PC: nivel $($estado.Rec.NivelTexto.ToLower())"
+    $ui.Pant.Text = T '{0} x {1} a {2} Hz' $Equipo.Ancho $Equipo.Alto $Equipo.Hz
+    $ui.Nivel.Text = T ('Tu PC: nivel básico', 'Tu PC: nivel medio', 'Tu PC: nivel alto')[$estado.Rec.Nivel - 1]
     1..3 | ForEach-Object { $ui["N$_"].Background = if ($_ -le $estado.Rec.Nivel) { '#FFA62B' } else { '#2E3545' } }
 
     $avisos = @()
-    if (-not $g) { $avisos += 'No reconozco una gráfica NVIDIA, AMD o Intel, así que no puedo configurar el juego.' }
-    elseif ($g.Marca -eq 'AMD') { $avisos += 'Con AMD, el límite de FPS se pone a mano. Al aplicar te doy los pasos.' }
-    if ($Equipo.SinCargar) { $avisos += 'Estás usando la batería. Conecta el cargador para jugar más fluido.' }
+    if (-not $g) { $avisos += T 'No reconozco una gráfica NVIDIA, AMD o Intel, así que no puedo configurar el juego.' }
+    elseif ($g.Marca -eq 'AMD') { $avisos += T 'Con AMD, el límite de FPS se pone a mano. Al aplicar te doy los pasos.' }
+    if ($Equipo.SinCargar) { $avisos += T 'Estás usando la batería. Conecta el cargador para jugar más fluido.' }
     $ui.Aviso.Text = $avisos -join "`n`n"
     $ui.Aviso.Visibility = if ($avisos) { 'Visible' } else { 'Collapsed' }
+}
+
+function Set-Equipo($Equipo) {
+    $estado.Equipo = $Equipo
+    $estado.Rec = Get-Recomendacion $Equipo
+    Show-Equipo
 
     # Un perfil que sale igual que otro sobra: se conserva Equilibrado.
     $eq = Get-Perfil $Equipo 'Equilibrado'
@@ -913,13 +980,7 @@ function Set-Equipo($Equipo) {
 }
 
 function Get-PasosAmd([int]$Fps) {
-@"
-Último paso, solo para AMD:
-1. Abre AMD Software y entra en Juegos.
-2. Si no aparece Matrix DMO, añádelo y elige $ExeJuego.
-3. Entra en el juego y activa Radeon Chill.
-4. Pon FPS mínimos y máximos en $Fps.
-"@
+    T "Último paso, solo para AMD:`n1. Abre AMD Software y entra en Juegos.`n2. Si no aparece Matrix DMO, añádelo y elige {0}.`n3. Entra en el juego y activa Radeon Chill.`n4. Pon FPS mínimos y máximos en {1}." $ExeJuego $Fps
 }
 
 $ui.Menos.Add_Click({ Set-Fps ($estado.Fps - 5) })
@@ -953,25 +1014,25 @@ $ui.Actualizar.Add_Click({
     $ui.Actualizar.IsEnabled = $false
     try {
         if ($estado.Nueva) {
-            Show-Version "Instalando la $($estado.Nueva)..."
+            Show-Version (T 'Instalando la {0}...' $estado.Nueva)
             Install-Version $estado.Nueva (Split-Path $PSScriptRoot)
             Write-Registro "Actualizado de la $Version a la $($estado.Nueva)"
             Restart-Programa
             return
         }
-        Show-Version 'Buscando...'
+        Show-Version (T 'Buscando...')
         $ultima = Get-UltimaVersion
         if ($ultima -gt [version]$Version) {
             $estado.Nueva = $ultima
-            $ui.Actualizar.Content = "Actualizar a la $ultima"
+            $ui.Actualizar.Content = T 'Actualizar a la {0}' $ultima
             $ui.Actualizar.Style = $ventana.FindResource('Principal')
-            Show-Version "Hay una versión nueva. Tus ajustes del juego se conservan." '#FFC670'
+            Show-Version (T 'Hay una versión nueva. Tus ajustes del juego se conservan.') '#FFC670'
         }
-        else { Show-Version 'Ya tienes la última versión.' }
+        else { Show-Version (T 'Ya tienes la última versión.') }
     }
     catch {
-        $motivo = if ($_.Exception.GetBaseException() -is [Net.WebException]) { 'No pude conectar con GitHub. Revisa tu internet.' } else { $_.Exception.Message }
-        Write-Registro "[error] Al actualizar: $motivo | $(Get-Tecnico $_)"
+        $motivo = if ($_.Exception.GetBaseException() -is [Net.WebException]) { T 'No pude conectar con GitHub. Revisa tu internet.' } else { T $_.Exception.Message }
+        Write-Registro "[error] Al actualizar: $(Get-Original $motivo) | $(Get-Tecnico $_)"
         Show-Version $motivo '#FF8A80'
     }
     finally { $ventana.Cursor = $null; $ui.Actualizar.IsEnabled = $true }
@@ -994,27 +1055,27 @@ function Select-Archivo([string]$Titulo, [string]$Filtro, [string]$Carpeta) {
 $ui.Jugar.Add_Click({
     if (-not $estado.Launcher -or -not (Test-Path -LiteralPath $estado.Launcher)) { $estado.Launcher = Find-Launcher $estado.Exe }
     if (-not $estado.Launcher) {
-        $r = Select-Archivo 'Elige el launcher de Matrix DMO' 'Programas (*.exe)|*.exe' (Split-Path $estado.Exe)
+        $r = Select-Archivo (T 'Elige el launcher de Matrix DMO') "$(T 'Programas') (*.exe)|*.exe" (Split-Path $estado.Exe)
         if (-not $r) { return }
-        if ((Split-Path $r -Leaf) -eq $ExeJuego) { Show-Aviso 'Ese es el juego, no el launcher' 'Elige el programa con el que abres Matrix DMO normalmente.'; return }
+        if ((Split-Path $r -Leaf) -eq $ExeJuego) { Show-Aviso (T 'Ese es el juego, no el launcher') (T 'Elige el programa con el que abres Matrix DMO normalmente.'); return }
         Save-Launcher $estado.Exe $r
         $estado.Launcher = $r
-        Reset-Consola 'launcher' 'listo' $Tono.Bien 'OK'
-        Show-Final 'Launcher guardado' -Mas 'Pulsa Abrir Matrix DMO cuando quieras jugar.'
+        Reset-Consola 'launcher' (T 'listo') $Tono.Bien 'OK'
+        Show-Final (T 'Launcher guardado') -Mas (T 'Pulsa Abrir Matrix DMO cuando quieras jugar.')
         return
     }
     Write-Registro "Abrir el juego: $($estado.Launcher)"
     Start-Juego
     $ui.Jugar.IsEnabled = $false
-    $ui.Jugar.Content = 'Abriendo...'
+    $ui.Jugar.Content = T 'Abriendo...'
     $espera.Stop(); $espera.Start()
-    Set-Mensaje 'Abriendo Matrix DMO'
-    Add-Linea '> Abriendo Matrix DMO...' $Tono.Trabajo
-    Add-Linea 'Esta ventana se queda abierta. Puedes minimizarla.'
+    Set-Mensaje (T 'Abriendo Matrix DMO')
+    Add-Linea (T '> Abriendo Matrix DMO...') $Tono.Trabajo
+    Add-Linea (T 'Esta ventana se queda abierta. Puedes minimizarla.')
 })
 
 $ui.Buscar.Add_Click({
-    $r = Select-Archivo "Elige $ExeJuego" "Matrix DMO ($ExeJuego)|$ExeJuego" $(if ($estado.Exe) { Split-Path $estado.Exe })
+    $r = Select-Archivo (T 'Elige {0}' $ExeJuego) "Matrix DMO ($ExeJuego)|$ExeJuego" $(if ($estado.Exe) { Split-Path $estado.Exe })
     if (-not $r) { return }
     Remove-Item -LiteralPath $ArchivoLauncher -ErrorAction SilentlyContinue   # se busca otra vez el launcher
     Set-Juego $r
@@ -1023,10 +1084,10 @@ $ui.Buscar.Add_Click({
 
 function Test-Libre([string]$Exe, [string]$Boton) {
     if (-not (Test-JuegoAbierto $Exe $estado.Launcher)) { return $true }
-    $titulo, $pide, $porque = Get-TextoAbierto
+    $titulo, $pide, $porque, $null = Get-TextoAbierto
     Show-Aviso $titulo $pide
     Add-Linea $porque '#A3ADBE'
-    Add-Linea "Cuando lo cierres, pulsa $Boton otra vez."
+    Add-Linea (T 'Cuando lo cierres, pulsa «{0}» otra vez.' $Boton)
     $estado.Abierto = $estado.AvisoAbierto = $true   # se quita solo al cerrarlo
     $false
 }
@@ -1034,60 +1095,60 @@ function Test-Libre([string]$Exe, [string]$Boton) {
 $ui.Aplicar.Add_Click({
     if ($estado.Trabajando) { return }
     if ($estado.Aplicado) {
-        if ($estado.Equipo.Gpu.Marca -eq 'AMD') { Reset-Consola 'pasos de AMD' '' $Tono.Aviso '!'; Show-Final 'Falta un paso a mano' $Tono.Aviso (Get-PasosAmd $estado.Fps) }
+        if ($estado.Equipo.Gpu.Marca -eq 'AMD') { Reset-Consola (T 'pasos de AMD') '' $Tono.Aviso '!'; Show-Final (T 'Falta un paso a mano') $Tono.Aviso (Get-PasosAmd $estado.Fps) }
         return
     }
-    if (-not (Test-Libre $estado.Exe 'Aplicar')) { return }
+    if (-not (Test-Libre $estado.Exe (T 'Aplicar'))) { return }
     $eleccion, $fps = (Get-Eleccion), $estado.Fps
     Set-Hecho $null
     $r = $ui.Res.SelectedItem
     $completa, $nitidez, $energia, $vsync, $modo = 'Completa', 'Nitidez', 'Energia', 'VSync', 'ModoJuego' | ForEach-Object { [bool]$ui[$_].IsChecked }
     $total = if ($estado.Equipo.Gpu.Marca -eq 'NVIDIA') { 7 } else { 6 }
     Write-Registro "Pedido: $($r.Texto), $(if ($completa) { 'pantalla completa' } else { 'ventana' }), $fps FPS; nítida $nitidez; máximo rendimiento $energia; VSync $vsync; modo de juego $modo"
-    Invoke-Trabajo 'aplicar' 'Aplicando los cambios...' $total 'No se pudo aplicar' {
+    Invoke-Trabajo (T 'aplicar') (T 'Aplicando los cambios...') $total (T 'No se pudo aplicar') {
         Invoke-Motor 'Invoke-Aplicar' $estado.Equipo, $estado.Exe, $r.Ancho, $r.Alto, $completa, $fps, $nitidez, $energia, $vsync, $modo
     } {
         param($Pasos)
         if ($Pasos.Estado -notcontains 'error') { Set-Hecho $eleccion }
-        if ($Pasos.Estado -contains 'error') { Show-Final 'Algo no se pudo aplicar' $Tono.Aviso (Get-ResumenFallos $Pasos 'Lo demás sí quedó guardado y comprobado.') }
-        elseif ($Pasos.Estado -contains 'manual') { Show-Final 'Falta un paso a mano' $Tono.Aviso (Get-PasosAmd $fps) }
-        else { Show-Final 'Listo para jugar' -Mas "Volví a leer los $(@($Pasos.Estado -eq 'ok').Count) cambios: todos quedaron guardados." -Fps $fps }
+        if ($Pasos.Estado -contains 'error') { Show-Final (T 'Algo no se pudo aplicar') $Tono.Aviso (Get-ResumenFallos $Pasos (T 'Lo demás sí quedó guardado y comprobado.')) }
+        elseif ($Pasos.Estado -contains 'manual') { Show-Final (T 'Falta un paso a mano') $Tono.Aviso (Get-PasosAmd $fps) }
+        else { Show-Final (T 'Listo para jugar') -Mas (T 'Volví a leer los {0} cambios: todos quedaron guardados.' @($Pasos.Estado -eq 'ok').Count) -Fps $fps }
     }
 })
 
 $ui.Restaurar.Add_Click({
     if ($estado.Trabajando) { return }
     try { $b = Get-Content -LiteralPath $ArchivoBackup -Raw -Encoding UTF8 | ConvertFrom-Json }
-    catch { Show-Aviso 'No se pudo restaurar' $_.Exception.Message $Tono.Mal; return }
-    if (-not (Test-Libre $b.Exe 'Restaurar')) { return }
-    Invoke-Trabajo 'restaurar' 'Restaurando lo que tenías...' (4 + ($null -ne $b.ModoJuego)) 'No se pudo restaurar' { Set-Hecho $null; Invoke-Motor 'Invoke-Restaurar' } {
+    catch { Show-Aviso (T 'No se pudo restaurar') (T $_.Exception.Message) $Tono.Mal; return }
+    if (-not (Test-Libre $b.Exe (T 'Restaurar'))) { return }
+    Invoke-Trabajo (T 'restaurar') (T 'Restaurando lo que tenías...') (4 + ($null -ne $b.ModoJuego)) (T 'No se pudo restaurar') { Set-Hecho $null; Invoke-Motor 'Invoke-Restaurar' } {
         param($Pasos)
         Update-Extras (Invoke-Motor 'Get-Extras' $estado.Equipo.Gpu.Marca, $estado.Exe)
-        if ($Pasos.Estado -contains 'error') { Show-Final 'Algo no se pudo restaurar' $Tono.Aviso (Get-ResumenFallos $Pasos 'Pulsa Restaurar para intentarlo otra vez.') }
-        else { Show-Final 'Restaurado' -Mas 'Todo está como antes de usar el optimizador.' }
+        if ($Pasos.Estado -contains 'error') { Show-Final (T 'Algo no se pudo restaurar') $Tono.Aviso (Get-ResumenFallos $Pasos (T 'Pulsa Restaurar para intentarlo otra vez.')) }
+        else { Show-Final (T 'Restaurado') -Mas (T 'Todo está como antes de usar el optimizador.') }
     }
 })
 
 $ui.Fabrica.Add_Click({
     if ($estado.Trabajando) { return }
-    Show-Pregunta 'dejar de fábrica' '¿Dejar el juego como recién instalado?' @(
-        'Imagen: 1024 x 768 en pantalla completa'
-        'Gráfica: la que elija Windows'
-        'Sin límite de FPS y sin opciones extra'
-        'No borra tu cuenta ni las opciones de dentro del juego.'
-        'Si te arrepientes, pulsa Restaurar: vuelve a lo que tenías antes de usar el optimizador.'
-    ) -Confirmar 'Sí, dejar de fábrica' -AlConfirmar { Invoke-ClicFabrica }
+    Show-Pregunta (T 'dejar de fábrica') (T '¿Dejar el juego como recién instalado?') @(
+        T 'Imagen: 1024 x 768 en pantalla completa'
+        T 'Gráfica: la que elija Windows'
+        T 'Sin límite de FPS y sin opciones extra'
+        T 'No borra tu cuenta ni las opciones de dentro del juego.'
+        T 'Si te arrepientes, pulsa Restaurar: vuelve a lo que tenías antes de usar el optimizador.'
+    ) -Confirmar (T 'Sí, dejar de fábrica') -AlConfirmar { Invoke-ClicFabrica }
 })
 
 $ui.Confirmar.Add_Click({ if ($estado.AlConfirmar -and -not $estado.Trabajando) { & $estado.AlConfirmar } })
 
 function Invoke-ClicFabrica {
-    if (-not (Test-Libre $estado.Exe '«Dejar de fábrica»')) { return }
-    Invoke-Trabajo 'dejar de fábrica' 'Dejando el juego de fábrica...' 4 'No se pudo dejar de fábrica' { Set-Hecho $null; Invoke-Motor 'Invoke-Fabrica' $estado.Equipo, $estado.Exe } {
+    if (-not (Test-Libre $estado.Exe (T 'Dejar de fábrica'))) { return }
+    Invoke-Trabajo (T 'dejar de fábrica') (T 'Dejando el juego de fábrica...') 4 (T 'No se pudo dejar de fábrica') { Set-Hecho $null; Invoke-Motor 'Invoke-Fabrica' $estado.Equipo, $estado.Exe } {
         param($Pasos)
         Update-Extras (Invoke-Motor 'Get-Extras' $estado.Equipo.Gpu.Marca, $estado.Exe)
-        if ($Pasos.Estado -contains 'error') { Show-Final 'Algo no se pudo cambiar' $Tono.Aviso (Get-ResumenFallos $Pasos 'Lo demás sí quedó de fábrica.') }
-        else { Show-Final 'El juego está de fábrica' }
+        if ($Pasos.Estado -contains 'error') { Show-Final (T 'Algo no se pudo cambiar') $Tono.Aviso (Get-ResumenFallos $Pasos (T 'Lo demás sí quedó de fábrica.')) }
+        else { Show-Final (T 'El juego está de fábrica') }
     }
 }
 
@@ -1095,13 +1156,13 @@ function Open-Registro { Start-Process explorer.exe "/select,`"$(Get-ArchivoRegi
 
 $ui.Registro.Add_Click({
     if ($estado.Trabajando) { return }
-    if (-not (Test-Path -LiteralPath (Get-ArchivoRegistro))) { Show-Aviso 'Todavía no hay registro' 'Aparecerá cuando apliques algún cambio.'; return }
+    if (-not (Test-Path -LiteralPath (Get-ArchivoRegistro))) { Show-Aviso (T 'Todavía no hay registro') (T 'Aparecerá cuando apliques algún cambio.'); return }
     Open-Registro
-    Reset-Consola 'registro' 'listo' $Tono.Trabajo 'LOG'
-    Set-Mensaje 'Registro abierto'
-    Add-Linea '> Abrí la carpeta del registro' $Tono.Trabajo
-    Add-Linea 'Si algo falla, envía «registro.txt» a quien te ayude: dice qué cambió, qué falló y por qué.'
-    Add-Linea 'Lleva los datos de tu PC, como la gráfica. No lleva tu cuenta ni tu contraseña del juego.' '#A3ADBE'
+    Reset-Consola (T 'registro') (T 'listo') $Tono.Trabajo 'LOG'
+    Set-Mensaje (T 'Registro abierto')
+    Add-Linea (T '> Abrí la carpeta del registro') $Tono.Trabajo
+    Add-Linea (T 'Si algo falla, envía «registro.txt» a quien te ayude: dice qué cambió, qué falló y por qué.')
+    Add-Linea (T 'Lleva los datos de tu PC, como la gráfica. No lleva tu cuenta ni tu contraseña del juego.') '#A3ADBE'
     Show-Botones
 })
 
@@ -1110,19 +1171,19 @@ $ui.Limpiar.Add_Click({
     Update-Basura
     $b = Get-Basura $estado.Exe
     if (-not $b -or -not $b.Total) { return }
-    Show-Pregunta 'limpiar archivos basura' '¿Limpiar los archivos basura?' @(
-        "Se borrarán $($b.Total) archivos de «crashs»: $(Format-Peso $b.Bytes)."
-        'Son informes que el juego guarda cuando falla. No hacen falta para jugar y no se borra nada más.'
-        'Si el equipo del juego te pidió alguno, envíaselo antes.'
-    ) 'Esto no se puede deshacer, tampoco con Restaurar.' 'Sí, limpiar' { Invoke-ClicLimpiar }
+    Show-Pregunta (T 'limpiar archivos basura') (T '¿Limpiar los archivos basura?') @(
+        T 'Se borrarán {0} archivos de «crashs»: {1}.' $b.Total (Format-Peso $b.Bytes)
+        T 'Son informes que el juego guarda cuando falla. No hacen falta para jugar y no se borra nada más.'
+        T 'Si el equipo del juego te pidió alguno, envíaselo antes.'
+    ) (T 'Esto no se puede deshacer, tampoco con Restaurar.') (T 'Sí, limpiar') { Invoke-ClicLimpiar }
 })
 
 function Invoke-ClicLimpiar {
-    if (-not (Test-Libre $estado.Exe '«Limpiar archivos basura»')) { return }
-    Invoke-Trabajo 'limpiar archivos basura' 'Limpiando la carpeta crashs...' 2 'No se pudo limpiar' { Invoke-Motor 'Invoke-Limpiar' $estado.Exe } {
+    if (-not (Test-Libre $estado.Exe (T 'Limpiar archivos basura'))) { return }
+    Invoke-Trabajo (T 'limpiar archivos basura') (T 'Limpiando la carpeta crashs...') 2 (T 'No se pudo limpiar') { Invoke-Motor 'Invoke-Limpiar' $estado.Exe } {
         param($Pasos)
-        if ($Pasos.Estado -contains 'error') { Show-Final 'Quedaron archivos sin borrar' $Tono.Aviso 'Reinicia el PC e inténtalo otra vez.' }
-        else { Show-Final 'Carpeta limpia' -Mas 'El juego creará informes nuevos si vuelve a fallar.' }
+        if ($Pasos.Estado -contains 'error') { Show-Final (T 'Quedaron archivos sin borrar') $Tono.Aviso (T 'Reinicia el PC e inténtalo otra vez.') }
+        else { Show-Final (T 'Carpeta limpia') -Mas (T 'El juego creará informes nuevos si vuelve a fallar.') }
     }
     Update-Basura
 }
@@ -1130,7 +1191,7 @@ function Invoke-ClicLimpiar {
 function Update-Barra {
     $max = $ventana.WindowState -eq 'Maximized'
     $ui.TrazoMax.Data = [Windows.Media.Geometry]::Parse($(if ($max) { 'M1,4 H8 V11 H1 Z M4,1 H11 V8' } else { 'M1,4.5 V1 H4.5 M7.5,1 H11 V4.5 M11,7.5 V11 H7.5 M4.5,11 H1 V7.5' }))
-    $ui.Maximizar.ToolTip = if ($max) { 'Restaurar tamaño' } else { 'Maximizar' }
+    $ui.Maximizar.ToolTip = if ($max) { T 'Restaurar tamaño' } else { T 'Maximizar' }
     [Windows.Automation.AutomationProperties]::SetName($ui.Maximizar, $ui.Maximizar.ToolTip)
     # Al maximizar, Windows deja los bordes fuera de la pantalla: se compensan para no cortar nada.
     $ui.Raiz.Margin = if ($max) {
@@ -1152,25 +1213,103 @@ $vigia = New-Object Windows.Threading.DispatcherTimer
 $vigia.Interval = [timespan]::FromSeconds(3)
 $vigia.Add_Tick({ if ($ventana.WindowState -ne 'Minimized') { Update-Abierto } })
 $ventana.Add_SizeChanged({ Update-Cuerpo })
-$ventana.Add_PreviewKeyDown({ if ($estado.Trabajando -or -not $ui.Raiz.IsHitTestVisible) { $_.Handled = $true } })
+$ventana.Add_PreviewKeyDown({ if ($estado.Trabajando -or (-not $ui.Contenido.IsHitTestVisible -and $ui.Bienvenida.Visibility -ne 'Visible' -and -not $ui.MenuIdioma.IsOpen)) { $_.Handled = $true } })
 $ventana.Add_Closing({ if ($estado.Trabajando) { $_.Cancel = $true; $estado.Cerrar = $true } })   # termina los pasos y luego cierra
 
-Show-Reposo
-Update-Botones
+# ---------- Idioma ----------
+
+function Update-Idioma {
+    # Vuelve a escribir todos los textos. No toca lo elegido ni relee nada del controlador.
+    foreach ($f in $Fijos) { $f[0].SetValue($f[1], [string](T $f[2])) }
+    $ventana.Title = "$(T 'Optimizador de Matrix DMO') $Version"
+    $ui.Version.Text = T 'Versión {0}' $Version
+    if ($estado.Equipo) { Show-Equipo; Update-NotaNitidez; Update-Perfil }
+    Update-NotaModoJuego
+    Show-Ruta
+    Update-Basura
+    Update-Barra
+    if ($estado.Nueva) {
+        $ui.Actualizar.Content = T 'Actualizar a la {0}' $estado.Nueva
+        Show-Version (T 'Hay una versión nueva. Tus ajustes del juego se conservan.') '#FFC670'
+    }
+    else { $ui.AvisoVersion.Visibility = 'Collapsed' }
+    foreach ($b in $BotonesIdioma) {
+        $si = $b.Uid -eq $Lengua.Codigo
+        $b.BorderBrush = if ($si) { '#FFA62B' } else { '#28404B' }
+        $b.Background = if ($si) { '#3B2C14' } else { '#101820' }
+    }
+    Update-Botones
+    Show-Reposo   # el resultado anterior seguiria en el otro idioma
+}
+
+function Set-Idioma([string]$Codigo) {
+    if ($estado.Trabajando) { return }
+    $ui.MenuIdioma.IsOpen = $false
+    $ui.Bienvenida.Visibility = 'Collapsed'
+    Save-Idioma $Codigo
+    if ($Codigo -eq $Lengua.Codigo) { return }
+    $Lengua.Codigo = $Codigo
+    Write-Registro "Idioma cambiado a $Codigo"
+    Update-Idioma
+}
+
+$BotonesIdioma = foreach ($lista in $ui.ListaBienvenida, $ui.ListaMenu) {
+    foreach ($c in $Idiomas.Keys) {
+        $b = New-Object Windows.Controls.Button
+        $b.Style = $ventana.FindResource('Boton')
+        $b.Uid = $c; $b.HorizontalContentAlignment = 'Left'; $b.Padding = '12,9'; $b.Margin = '0,0,0,6'
+        $sigla = New-Object Windows.Controls.TextBlock
+        $sigla.Text = $Idiomas[$c].Sigla; $sigla.FontFamily = 'Consolas'; $sigla.Foreground = '#6FE3F5'; $sigla.Width = 34; $sigla.VerticalAlignment = 'Center'
+        $nombre = New-Object Windows.Controls.TextBlock
+        $nombre.Text = $Idiomas[$c].Nombre
+        $p = New-Object Windows.Controls.StackPanel
+        $p.Orientation = 'Horizontal'; [void]$p.Children.Add($sigla); [void]$p.Children.Add($nombre)
+        $b.Content = $p
+        [Windows.Automation.AutomationProperties]::SetName($b, $Idiomas[$c].Nombre)
+        $b.Add_Click({ Set-Idioma $this.Uid })
+        [void]$lista.Children.Add($b)
+        $b
+    }
+}
+
+# El menu se cierra solo al pulsar fuera; si se pulso en la tuerca, el mismo clic no debe volver a abrirlo.
+# Closed llega tarde, cuando acaba de desvanecerse: por eso se mira IsOpen.
+$menuCerrado = [Diagnostics.Stopwatch]::StartNew()
+[ComponentModel.DependencyPropertyDescriptor]::FromProperty([Windows.Controls.Primitives.Popup]::IsOpenProperty, [Windows.Controls.Primitives.Popup]).AddValueChanged($ui.MenuIdioma, { $menuCerrado.Restart() })
+$ui.Idioma.Add_PreviewMouseLeftButtonDown({ $estado.TuercaAbre = -not $ui.MenuIdioma.IsOpen -and $menuCerrado.ElapsedMilliseconds -gt 100 })
+$ui.MenuIdioma.Add_Opened({ [void]($BotonesIdioma | Where-Object { $_.Uid -eq $Lengua.Codigo } | Select-Object -Last 1).Focus() })
+$ui.ListaMenu.Add_KeyDown({ if ($_.Key -eq 'Escape') { $ui.MenuIdioma.IsOpen = $false; $_.Handled = $true } })
+$ui.Idioma.Add_Click({
+    if ($ui.Bienvenida.Visibility -ne 'Visible') { $ui.MenuIdioma.IsOpen = $estado.TuercaAbre }
+    $estado.TuercaAbre = $true   # con el teclado no hay pulsacion de raton
+})
+$ui.Idioma.Add_MouseEnter({ if ($estado.Animar) { $ui.GiroTuerca.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, (New-Animacion 0 90 0.35)) } })
+
+function Show-Bienvenida {
+    $ui.Bienvenida.Visibility = 'Visible'
+    [void]($BotonesIdioma | Where-Object { $_.Uid -eq $Lengua.Codigo } | Select-Object -First 1).Focus()
+}
+
+$guardado = if (-not $SoloCrear) { Read-Idioma }
+$Lengua.Codigo = if ($guardado) { $guardado } elseif ($SoloCrear) { 'es' } else { Get-IdiomaWindows }
+Update-Idioma
 if ($SoloCrear) { return }
 
 $ventana.Add_ContentRendered({
+    if (-not $guardado) { Show-Bienvenida }
     # Detectar el PC tarda mas de un segundo: tambien va en el otro hilo. Mientras tanto no se puede pulsar nada.
-    $ui.Raiz.IsHitTestVisible = $false
+    $ui.Contenido.IsHitTestVisible = $false
+    $estado.Detectando = $true
     try {
         Set-Equipo (Invoke-Motor 'Get-Equipo')
         $exe = Invoke-Motor 'Find-Juego'
         $leido = $aplicado = $null
         if ($exe) { try { $leido = Invoke-Motor 'Get-Extras' $estado.Equipo.Gpu.Marca, $exe; $aplicado = Invoke-Motor 'Get-Aplicado' $estado.Equipo, $exe } catch { $leido = $null } }
+        $estado.Detectando = $false
         Set-Juego $exe $leido $aplicado
     }
-    catch { Write-Registro "[error] $(Get-Tecnico $_)"; Show-Aviso 'No pude leer los datos del equipo' $_.Exception.Message $Tono.Mal }
-    finally { $ui.Raiz.IsHitTestVisible = $true }
+    catch { Write-Registro "[error] $(Get-Tecnico $_)"; Show-Aviso (T 'No pude leer los datos del equipo') (T $_.Exception.Message) $Tono.Mal }
+    finally { $estado.Detectando = $false; $ui.Contenido.IsHitTestVisible = $true }
     Update-Botones
     if ($estado.Equipo) { Write-Inicio $estado.Equipo $estado.Exe $estado.Launcher }
     $vigia.Start()
