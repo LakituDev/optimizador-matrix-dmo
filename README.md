@@ -1,6 +1,6 @@
 # Optimizador de Matrix DMO
 
-**Versión 0.3.2** (en pruebas)
+**Versión 0.3.3** (en pruebas)
 
 Detecta tu PC y configura **Matrix DMO** para que vaya fluido sin gastar de más. Funciona en Windows 10 y 11 con gráficas NVIDIA, AMD e Intel.
 
@@ -21,6 +21,12 @@ Para tener la última versión, pulsa **Buscar actualizaciones** dentro del prog
 - **Dejar de fábrica** pone el juego como recién instalado: 1024 x 768 en pantalla completa, sin límite de FPS y sin opciones extra. No borra tu cuenta ni las opciones de dentro del juego. **Restaurar** también lo deshace.
 
 Para cualquiera de las dos, cierra antes el juego y su launcher.
+
+## Limpiar archivos basura
+
+Cuando el juego falla o se queda colgado, guarda un informe en su carpeta `crashs`. Con el tiempo puede ocupar muchos GB. El programa te dice cuánto pesa y, si pulsas **Limpiar archivos basura** y confirmas, borra los informes (`.dmp`, `.log` y `.txt`) de esa carpeta. No hacen falta para jugar.
+
+Es lo único que **Restaurar** no puede deshacer. Si el equipo del juego te pidió un informe, envíaselo antes de limpiar.
 
 ## Qué recomienda
 
@@ -65,7 +71,7 @@ En AMD es a mano porque su herramienta para programas solo permite un límite pa
 - Si marcas opciones extra: el escalado de Windows (la misma opción de Propiedades → Compatibilidad) y los ajustes de energía y VSync de NVIDIA, solo para `Jogadores.exe`.
 - El Modo de juego de Windows, si cambias su interruptor. Es el único ajuste que afecta a todo el PC.
 
-Antes del primer cambio guarda una copia en `%LOCALAPPDATA%\MatrixDMO-Optimizador`. **Restaurar** la usa para dejarlo todo como estaba.
+Antes del primer cambio guarda una copia en `%LOCALAPPDATA%\MatrixDMO-Optimizador`. **Restaurar** la usa para dejarlo todo como estaba, salvo los archivos basura que hayas limpiado.
 
 No modifica el ejecutable, no lee la memoria del juego, solo se conecta a internet cuando pulsas **Buscar actualizaciones** (a este repositorio de GitHub) y no queda funcionando después de cerrarlo. Aun así, las reglas las pone cada servidor: si tienes dudas, pregunta a un GM.
 
