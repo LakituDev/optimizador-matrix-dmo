@@ -6,7 +6,7 @@ Detecta tu PC y configura **Matrix DMO** para que vaya fluido sin gastar de más
 
 ## Cómo usarlo
 
-1. En GitHub, pulsa **Code → Download ZIP** y extrae el ZIP completo.
+1. **[Descarga el optimizador](https://github.com/LakituDev/optimizador-matrix-dmo/releases/latest/download/Optimizador-Matrix-DMO.zip)** y extrae el ZIP completo.
 2. Cierra el juego y su launcher.
 3. Abre `Optimizador.cmd`. Si Windows muestra un aviso, pulsa **Más información → Ejecutar de todas formas**. Aparece porque el archivo viene de internet y no está firmado.
 4. Elige **Ventana** o **Pantalla completa**.
