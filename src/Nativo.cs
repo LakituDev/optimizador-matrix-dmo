@@ -68,6 +68,26 @@ namespace MatrixDmo {
         public static void Oscuro(IntPtr h) {
             int si = 1;
             if (DwmSetWindowAttribute(h, 20, ref si, 4) != 0) DwmSetWindowAttribute(h, 19, ref si, 4); // 19: Windows 10 antiguo
+            int redondas = 2;
+            DwmSetWindowAttribute(h, 33, ref redondas, 4); // esquinas de Windows 11; en Windows 10 no hace nada
+        }
+
+        // Identidad propia en la barra de tareas, separada de PowerShell.
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SetCurrentProcessExplicitAppUserModelID(string id);
+        public static void Separar(string id) { SetCurrentProcessExplicitAppUserModelID(id); }
+
+        [StructLayout(LayoutKind.Sequential)] struct RECTA { public int L, T, R, B; }
+        [StructLayout(LayoutKind.Sequential)] struct MONITOR { public int Tam; public RECTA Todo, Util; public uint Marcas; }
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECTA r);
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+        [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITOR i);
+
+        // Pixeles que la ventana saca fuera de la zona util de su pantalla: izquierda, arriba, derecha, abajo.
+        public static int[] Sobrante(IntPtr h) {
+            RECTA v; MONITOR m = new MONITOR();
+            m.Tam = Marshal.SizeOf(typeof(MONITOR));
+            if (!GetWindowRect(h, out v) || !GetMonitorInfo(MonitorFromWindow(h, 2), ref m)) return new int[4];
+            return new int[] { Math.Max(0, m.Util.L - v.L), Math.Max(0, m.Util.T - v.T), Math.Max(0, v.R - m.Util.R), Math.Max(0, v.B - m.Util.B) };
         }
     }
 

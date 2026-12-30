@@ -4,7 +4,7 @@ if (-not ('MatrixDmo.Pantalla' -as [type])) {
     Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Nativo.cs')))
 }
 
-$Version        = '0.4.1'
+$Version        = '0.4.2'
 $Repo           = 'https://github.com/LakituDev/optimizador-matrix-dmo'
 $ExeJuego       = 'Jogadores.exe'
 $PerfilNvidia   = 'Matrix DMO'
@@ -13,6 +13,7 @@ $ClaveCapas     = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatF
 $ClaveJuego     = 'HKCU:\Software\Microsoft\GameBar'
 $CarpetaDatos   = Join-Path $env:LOCALAPPDATA 'MatrixDMO-Optimizador'
 $ArchivoBackup  = Join-Path $CarpetaDatos 'respaldo.json'
+$ArchivoLauncher = Join-Path $CarpetaDatos 'launcher.txt'   # solo si se elige a mano
 $FpsMin = 30
 $FpsMax = 240
 
@@ -148,12 +149,62 @@ function Find-Juego {
     [MatrixDmo.Buscador]::Buscar(@($discos), $ExeJuego, 4, 5000)
 }
 
-function Test-JuegoAbierto([string]$Exe) {
+function Test-EsLauncher([string]$Ruta) {
+    # Por dentro, no por el nombre: el launcher de este juego menciona el ejecutable que abre.
+    try {
+        $f = Get-Item -LiteralPath $Ruta
+        if ($f.Extension -ne '.exe' -or $f.Name -eq $ExeJuego -or $f.Length -gt 30MB) { return $false }
+        $t = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($f.FullName))
+        $t.Contains($ExeJuego) -or $t.Contains(($ExeJuego.ToCharArray() -join "`0"))
+    } catch { $false }
+}
+
+function Find-Launcher([string]$Exe) {
+    if (-not $Exe) { return $null }
     $carpeta = Split-Path $Exe
+    # 1) el que se eligio a mano para este juego
+    if (Test-Path -LiteralPath $ArchivoLauncher) {
+        $juego, $ruta = @(Get-Content -LiteralPath $ArchivoLauncher -Encoding UTF8)
+        if ($juego -eq $Exe -and $ruta -and (Test-Path -LiteralPath $ruta)) { return $ruta }
+    }
+    # 2) el de siempre
+    $normal = Join-Path $carpeta 'Launcher.exe'
+    if (Test-Path -LiteralPath $normal) { return $normal }
+    # 3) con otro nombre, junto al juego o en la carpeta de arriba. El de una actualizacion a medias, el ultimo.
+    foreach ($d in $carpeta, (Split-Path $carpeta)) {
+        if (-not $d) { continue }
+        $r = Get-ChildItem -LiteralPath $d -Filter *.exe -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like '*launcher*' -or $_.VersionInfo.OriginalFilename -eq 'Launcher.exe' } |
+            Sort-Object { $_.Name -like '*_update*' }, Name | Where-Object { Test-EsLauncher $_.FullName } | Select-Object -First 1
+        if ($r) { return $r.FullName }
+    }
+    # 4) un acceso directo del escritorio o del menu Inicio
+    try {
+        $w = New-Object -ComObject WScript.Shell
+        foreach ($d in 'Desktop', 'CommonDesktopDirectory', 'Programs', 'CommonPrograms') {
+            $d = [Environment]::GetFolderPath($d)
+            if (-not $d) { continue }
+            foreach ($l in Get-ChildItem -LiteralPath $d -Recurse -Filter *.lnk -File -ErrorAction SilentlyContinue) {
+                $r = $w.CreateShortcut($l.FullName).TargetPath
+                if (($r -like '*launcher*.exe' -or $r -like "$carpeta\*.exe") -and (Test-Path -LiteralPath $r) -and (Test-EsLauncher $r)) { return $r }
+            }
+        }
+    } catch { }
+    $null
+}
+
+function Save-Launcher([string]$Exe, [string]$Ruta) {
+    New-Item $CarpetaDatos -ItemType Directory -Force | Out-Null
+    $Exe, $Ruta | Set-Content -LiteralPath $ArchivoLauncher -Encoding UTF8
+}
+
+function Test-JuegoAbierto([string]$Exe, [string]$Launcher) {
+    $carpeta = Split-Path $Exe
+    $suyo = if ($Launcher) { [IO.Path]::GetFileNameWithoutExtension($Launcher) } else { 'Launcher' }
     if (Get-Process ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue) { return $true }
-    foreach ($p in Get-Process 'Launcher' -ErrorAction SilentlyContinue) {
+    foreach ($p in Get-Process -Name (@('Launcher', $suyo) | Select-Object -Unique) -ErrorAction SilentlyContinue) {
         # El launcher corre como administrador y Windows oculta su ruta: en la duda, cuenta como abierto.
-        if (-not $p.Path -or (Split-Path $p.Path) -eq $carpeta) { return $true }
+        if (-not $p.Path -or $p.Path -eq $Launcher -or (Split-Path $p.Path) -eq $carpeta) { return $true }
     }
     $false
 }

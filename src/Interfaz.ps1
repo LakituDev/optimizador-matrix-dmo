@@ -151,9 +151,66 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
         </Setter.Value>
       </Setter>
     </Style>
+
+    <!-- Minimizar, maximizar y cerrar: marco con las esquinas cortadas que se enciende en su color -->
+    <Style TargetType="Button" x:Key="Mando">
+      <Setter Property="Width" Value="46"/><Setter Property="Height" Value="26"/><Setter Property="Margin" Value="0,0,6,0"/>
+      <Setter Property="Foreground" Value="#6FE3F5"/><Setter Property="Focusable" Value="False"/>
+      <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid Background="Transparent">
+              <Canvas><Path x:Name="luz" Data="M9,1 H45 V17 L37,25 H1 V9 Z" Stroke="{TemplateBinding Foreground}" StrokeThickness="3" Opacity="0"><Path.Effect><BlurEffect Radius="8"/></Path.Effect></Path></Canvas>
+              <Path Data="M9,1 H45 V17 L37,25 H1 V9 Z" Fill="#101820"/>
+              <Path x:Name="fondo" Data="M9,1 H45 V17 L37,25 H1 V9 Z" Fill="{TemplateBinding Foreground}" Opacity="0"/>
+              <Path x:Name="marco" Data="M9,1 H45 V17 L37,25 H1 V9 Z" Stroke="{TemplateBinding Foreground}" StrokeThickness="1" Opacity="0.35"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="luz" Property="Opacity" Value="0.8"/><Setter TargetName="marco" Property="Opacity" Value="1"/><Setter TargetName="fondo" Property="Opacity" Value="0.14"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="fondo" Property="Opacity" Value="0.35"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="Path" x:Key="Trazo">
+      <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+      <Setter Property="StrokeThickness" Value="1.6"/><Setter Property="Width" Value="12"/><Setter Property="Height" Value="12"/>
+    </Style>
+
+    <!-- Emblema del programa: arriba a la izquierda y en la barra de tareas -->
+    <DrawingImage x:Key="Emblema">
+      <DrawingImage.Drawing>
+        <DrawingGroup>
+          <GeometryDrawing Brush="#080C12" Geometry="M9,1 H31 V23 L23,31 H1 V9 Z"><GeometryDrawing.Pen><Pen Brush="#6FE3F5" Thickness="2"/></GeometryDrawing.Pen></GeometryDrawing>
+          <GeometryDrawing Geometry="M8.5,23 V10 L16,18 L23.5,10 V23"><GeometryDrawing.Pen><Pen Brush="#FFA62B" Thickness="3.4"/></GeometryDrawing.Pen></GeometryDrawing>
+        </DrawingGroup>
+      </DrawingImage.Drawing>
+    </DrawingImage>
   </Window.Resources>
+  <WindowChrome.WindowChrome><WindowChrome CaptionHeight="38" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1" CornerRadius="0" UseAeroCaptionButtons="False"/></WindowChrome.WindowChrome>
 
   <Grid x:Name="Raiz" Background="#14171F">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <Border Background="#0B0F16" BorderBrush="#28404B" BorderThickness="0,0,0,1" Height="38">
+      <DockPanel x:Name="Barra">
+        <DockPanel.Style>
+          <Style TargetType="DockPanel"><Style.Triggers><DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False"><Setter Property="Opacity" Value="0.6"/></DataTrigger></Style.Triggers></Style>
+        </DockPanel.Style>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,4,0">
+          <Button x:Name="Minimizar" Style="{StaticResource Mando}" ToolTip="Minimizar" AutomationProperties.Name="Minimizar"><Path Data="M0,9 H12" Style="{StaticResource Trazo}"/></Button>
+          <Button x:Name="Maximizar" Style="{StaticResource Mando}" ToolTip="Maximizar" AutomationProperties.Name="Maximizar"><Path x:Name="TrazoMax" Data="M1,4.5 V1 H4.5 M7.5,1 H11 V4.5 M11,7.5 V11 H7.5 M4.5,11 H1 V7.5" Style="{StaticResource Trazo}"/></Button>
+          <Button x:Name="CerrarVentana" Style="{StaticResource Mando}" Foreground="#FF7A85" ToolTip="Cerrar" AutomationProperties.Name="Cerrar"><Path Data="M1,1 L11,11 M11,1 L1,11" Style="{StaticResource Trazo}"/></Button>
+        </StackPanel>
+        <Image Source="{StaticResource Emblema}" Width="20" Height="20" Margin="14,0,10,0"/>
+        <TextBlock Text="Optimizador de Matrix DMO" FontFamily="Consolas" FontSize="13" Foreground="#A3ADBE" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+      </DockPanel>
+    </Border>
+    <Grid Grid.Row="1">
     <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition/></Grid.ColumnDefinitions>
 
     <!-- Izquierda: el equipo -->
@@ -327,7 +384,7 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
         </StackPanel>
       </ScrollViewer>
     </DockPanel>
-
+    </Grid>
   </Grid>
 </Window>
 '@
@@ -336,7 +393,15 @@ $ventana = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $xaml
 $area = [Windows.SystemParameters]::WorkArea
 $ventana.Height = [math]::Min($ventana.Height, $area.Height)
 $ventana.Width = [math]::Min($ventana.Width, $area.Width)
+[MatrixDmo.Titulo]::Separar('LakituDev.OptimizadorMatrixDMO')
 $ventana.Add_SourceInitialized({ [MatrixDmo.Titulo]::Oscuro((New-Object Windows.Interop.WindowInteropHelper $ventana).Handle) })
+$dibujo = New-Object Windows.Media.DrawingVisual
+$lienzo = $dibujo.RenderOpen()
+$lienzo.DrawImage($ventana.FindResource('Emblema'), (New-Object Windows.Rect 0, 0, 64, 64))
+$lienzo.Close()
+$icono = New-Object Windows.Media.Imaging.RenderTargetBitmap 64, 64, 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
+$icono.Render($dibujo)
+$ventana.Icon = [Windows.Media.Imaging.BitmapFrame]::Create($icono)
 
 $ui = @{}
 foreach ($n in $xaml.SelectNodes('//*[@*[local-name()="Name"]]')) {
@@ -352,7 +417,7 @@ $ui.Aro.Stroke = $Luz
 }
 $ui.Version.Text = "Versión $Version"
 $ventana.Title = "Optimizador de Matrix DMO $Version"
-$estado = @{ Equipo = $null; Rec = $null; Exe = $null; Fps = 60; Perfiles = @(); Ocupado = $false; Nueva = $null; AlConfirmar = $null
+$estado = @{ Equipo = $null; Rec = $null; Exe = $null; Launcher = $null; Fps = 60; Perfiles = @(); Ocupado = $false; Nueva = $null; AlConfirmar = $null
     Trabajando = $false; Cerrar = $false; Reposo = $true; Cuadro = $null
     Animar = -not $SoloCrear -and [Windows.SystemParameters]::ClientAreaAnimation }   # respeta "Efectos de animación" de Windows
 
@@ -565,12 +630,12 @@ function Set-Mensaje([string]$Texto) { [Windows.Automation.AutomationProperties]
 
 function Update-Jugar {
     # Siempre a la vista, salvo mientras trabaja o espera una respuesta.
-    $si = -not $estado.Trabajando -and -not $estado.AlConfirmar -and (Test-Path -LiteralPath (Get-RutaLauncher))
+    $si = $estado.Exe -and -not $estado.Trabajando -and -not $estado.AlConfirmar
     $ui.Jugar.Visibility = if ($si) { 'Visible' } else { 'Collapsed' }
     if (-not $si) { return }
-    $abierto = [bool](Test-JuegoAbierto $estado.Exe)
+    $abierto = [bool](Test-JuegoAbierto $estado.Exe $estado.Launcher)
     $ui.Jugar.IsEnabled = -not $abierto
-    $ui.Jugar.Content = if ($abierto) { 'Juego abierto' } else { 'Abrir Matrix DMO' }
+    $ui.Jugar.Content = if ($abierto) { 'Juego abierto' } elseif ($estado.Launcher) { 'Abrir Matrix DMO' } else { 'Buscar launcher' }
 }
 
 function Show-Botones([string]$Confirmar) {
@@ -660,10 +725,9 @@ function Update-Basura {
     $ui.Limpiar.Visibility = if ($b.Total) { 'Visible' } else { 'Collapsed' }
 }
 
-function Get-RutaLauncher { if ($estado.Exe) { Join-Path (Split-Path $estado.Exe) 'Launcher.exe' } else { 'no-existe' } }
-
 function Set-Juego([string]$Exe) {
     $estado.Exe = $Exe
+    $estado.Launcher = try { Find-Launcher $Exe } catch { $null }
     if ($estado.Reposo -or $estado.AlConfirmar) { Show-Reposo }   # una pregunta pendiente era sobre la carpeta anterior
     # Solo las dos ultimas carpetas; la ruta completa sale al pasar el raton.
     $ui.Ruta.Text = if ($Exe) { ((Split-Path $Exe) -split '\\' | Select-Object -Last 2) -join '\' } else { "No lo encontré. Pulsa «Cambiar carpeta» y elige $ExeJuego." }
@@ -777,14 +841,32 @@ $ui.Actualizar.Add_Click({
     finally { $ventana.Cursor = $null; $ui.Actualizar.IsEnabled = $true }
 })
 
-function Start-Juego { Start-Process explorer.exe "`"$(Get-RutaLauncher)`"" }   # igual que con doble clic
+function Start-Juego { Start-Process explorer.exe "`"$($estado.Launcher)`"" }   # igual que con doble clic
 
 # El launcher tarda en aparecer: se vuelve a mirar al rato por si no llego a abrirse.
 $espera = New-Object Windows.Threading.DispatcherTimer
 $espera.Interval = [timespan]::FromSeconds(8)
 $espera.Add_Tick({ $espera.Stop(); Update-Jugar })
 
+function Select-Archivo([string]$Titulo, [string]$Filtro, [string]$Carpeta) {
+    $d = New-Object Microsoft.Win32.OpenFileDialog
+    $d.Title = $Titulo; $d.Filter = $Filtro
+    if ($Carpeta) { $d.InitialDirectory = $Carpeta }
+    if ($d.ShowDialog($ventana)) { $d.FileName }
+}
+
 $ui.Jugar.Add_Click({
+    if (-not $estado.Launcher -or -not (Test-Path -LiteralPath $estado.Launcher)) { $estado.Launcher = Find-Launcher $estado.Exe }
+    if (-not $estado.Launcher) {
+        $r = Select-Archivo 'Elige el launcher de Matrix DMO' 'Programas (*.exe)|*.exe' (Split-Path $estado.Exe)
+        if (-not $r) { return }
+        if ((Split-Path $r -Leaf) -eq $ExeJuego) { Show-Aviso 'Ese es el juego, no el launcher' 'Elige el programa con el que abres Matrix DMO normalmente.'; return }
+        Save-Launcher $estado.Exe $r
+        $estado.Launcher = $r
+        Reset-Consola 'launcher' 'listo' $Tono.Bien 'OK'
+        Show-Final 'Launcher guardado' -Mas 'Pulsa Abrir Matrix DMO cuando quieras jugar.'
+        return
+    }
     Start-Juego
     $ui.Jugar.IsEnabled = $false
     $ui.Jugar.Content = 'Abriendo...'
@@ -795,15 +877,15 @@ $ui.Jugar.Add_Click({
 })
 
 $ui.Buscar.Add_Click({
-    $d = New-Object Microsoft.Win32.OpenFileDialog
-    $d.Title = "Elige $ExeJuego"
-    $d.Filter = "Matrix DMO ($ExeJuego)|$ExeJuego"
-    if ($estado.Exe) { $d.InitialDirectory = Split-Path $estado.Exe }
-    if ($d.ShowDialog($ventana)) { Set-Juego $d.FileName; Update-Botones }
+    $r = Select-Archivo "Elige $ExeJuego" "Matrix DMO ($ExeJuego)|$ExeJuego" $(if ($estado.Exe) { Split-Path $estado.Exe })
+    if (-not $r) { return }
+    Remove-Item -LiteralPath $ArchivoLauncher -ErrorAction SilentlyContinue   # se busca otra vez el launcher
+    Set-Juego $r
+    Update-Botones
 })
 
 function Test-Libre([string]$Exe, [string]$Boton) {
-    if (-not (Test-JuegoAbierto $Exe)) { return $true }
+    if (-not (Test-JuegoAbierto $Exe $estado.Launcher)) { return $true }
     Show-Aviso 'El juego está abierto' "Cierra el juego y su launcher y pulsa $Boton otra vez."
     $false
 }
@@ -886,11 +968,27 @@ function Invoke-ClicLimpiar {
     Update-Basura
 }
 
+function Update-Barra {
+    $max = $ventana.WindowState -eq 'Maximized'
+    $ui.TrazoMax.Data = [Windows.Media.Geometry]::Parse($(if ($max) { 'M1,4 H8 V11 H1 Z M4,1 H11 V8' } else { 'M1,4.5 V1 H4.5 M7.5,1 H11 V4.5 M11,7.5 V11 H7.5 M4.5,11 H1 V7.5' }))
+    $ui.Maximizar.ToolTip = if ($max) { 'Restaurar tamaño' } else { 'Maximizar' }
+    [Windows.Automation.AutomationProperties]::SetName($ui.Maximizar, $ui.Maximizar.ToolTip)
+    # Al maximizar, Windows deja los bordes fuera de la pantalla: se compensan para no cortar nada.
+    $ui.Raiz.Margin = if ($max) {
+        $s = [MatrixDmo.Titulo]::Sobrante((New-Object Windows.Interop.WindowInteropHelper $ventana).Handle)
+        $e = [Windows.PresentationSource]::FromVisual($ventana).CompositionTarget.TransformFromDevice.M11
+        New-Object Windows.Thickness ($s[0] * $e), ($s[1] * $e), ($s[2] * $e), ($s[3] * $e)
+    } else { New-Object Windows.Thickness 0 }
+}
+$ui.Minimizar.Add_Click({ $ventana.WindowState = 'Minimized' })
+$ui.Maximizar.Add_Click({ $ventana.WindowState = if ($ventana.WindowState -eq 'Maximized') { 'Normal' } else { 'Maximized' } })
+$ui.CerrarVentana.Add_Click({ $ventana.Close() })
+
 # La ventana se queda abierta mientras se juega: al volver a ella, el peso puede haber cambiado.
 $ventana.Add_Activated({ Update-Basura; Update-Efectos; if (-not $espera.IsEnabled) { Update-Jugar } })
 # Sin la ventana delante no hay animaciones: no gastan grafica mientras se juega.
 $ventana.Add_Deactivated({ Update-Efectos })
-$ventana.Add_StateChanged({ Update-Efectos })
+$ventana.Add_StateChanged({ Update-Efectos; Update-Barra })
 $ventana.Add_SizeChanged({ Update-Cuerpo })
 $ventana.Add_PreviewKeyDown({ if ($estado.Trabajando) { $_.Handled = $true } })
 $ventana.Add_Closing({ if ($estado.Trabajando) { $_.Cancel = $true; $estado.Cerrar = $true } })   # termina los pasos y luego cierra
