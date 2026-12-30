@@ -1,6 +1,6 @@
 # Optimizador de Matrix DMO
 
-**Versión 0.6.1** (en pruebas)
+**Versión 0.6.2** (en pruebas)
 
 Detecta tu PC y configura **Matrix DMO** para que vaya fluido sin gastar de más. Funciona en Windows 10 y 11 con gráficas NVIDIA, AMD e Intel.
 
@@ -14,7 +14,7 @@ Español · Português (Brasil) · English (US) · Bahasa Indonesia
 4. La primera vez, elige tu idioma. Para cambiarlo después, pulsa la tuerca de arriba a la derecha.
 5. Elige **Ventana** o **Pantalla completa**.
 6. Elige un perfil: **Ahorro**, **Equilibrado** o **Calidad**. Si quieres, cambia la resolución o los FPS a tu gusto.
-7. Pulsa **Aplicar**. Cuando todo está puesto, el botón pasa a **Cambios aplicados** y solo queda abrir el juego; si cambias algún ajuste, podrás aplicar otra vez. La consola de abajo vuelve a leer cada cambio para confirmar que quedó guardado. Si algo falla o no se aplica en tu PC, te dice por qué. Al terminar, pulsa **Abrir Matrix DMO**: el optimizador se queda abierto.
+7. Pulsa **Aplicar**. Cuando todo está puesto, el botón pasa a **Cambios aplicados** y solo queda abrir el juego; si cambias algún ajuste, podrás aplicar otra vez. La próxima vez que abras el programa verás lo último que aplicaste; si algo lo cambió por fuera, te avisa. La consola de abajo vuelve a leer cada cambio para confirmar que quedó guardado. Si algo falla o no se aplica en tu PC, te dice por qué. Al terminar, pulsa **Abrir Matrix DMO**: el optimizador se queda abierto.
 
 Para tener la última versión, pulsa **Buscar actualizaciones** dentro del programa. Si hay una nueva, el mismo botón la instala.
 
@@ -76,7 +76,7 @@ En AMD es a mano porque su herramienta para programas solo permite un límite pa
 
 Antes del primer cambio guarda una copia en la carpeta `logs` del optimizador. **Restaurar** la usa para dejarlo todo como estaba, salvo los archivos basura que hayas limpiado.
 
-En `logs` está todo lo que guarda el programa: el registro, la copia y tu idioma. En la carpeta del juego no deja nada suyo. **No borres `logs`**: sin ella, **Restaurar** no sabe a qué volver. Si descargas el ZIP en otra carpeta, copia ahí tu `logs`; con **Buscar actualizaciones** no hace falta. Si tienes el optimizador en una carpeta protegida, como Archivos de programa, Windows no deja escribir ahí y lo guarda en `%LOCALAPPDATA%\MatrixDMO-Optimizador`.
+En `logs` está todo lo que guarda el programa: el registro, la copia, tus últimos ajustes y tu idioma. En la carpeta del juego no deja nada suyo. **No borres `logs`**: sin ella, **Restaurar** no sabe a qué volver. Si descargas el ZIP en otra carpeta, copia ahí tu `logs`; con **Buscar actualizaciones** no hace falta. Si tienes el optimizador en una carpeta protegida, como Archivos de programa, Windows no deja escribir ahí y lo guarda en `%LOCALAPPDATA%\MatrixDMO-Optimizador`.
 
 No modifica el ejecutable, no lee la memoria del juego, solo se conecta a internet cuando pulsas **Buscar actualizaciones** (a este repositorio de GitHub) y no queda funcionando después de cerrarlo. Aun así, las reglas las pone cada servidor: si tienes dudas, pregunta a un GM.
 
