@@ -2,7 +2,10 @@
 param([switch]$SoloCrear)   # crea la ventana sin mostrarla (para pruebas)
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 # La consola esta oculta: un fallo al arrancar debe verse.
-trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit 1 }
+trap {
+    if (Get-Command Write-Registro -ErrorAction SilentlyContinue) { Write-Registro "[error] El programa se cerró: $(Get-Tecnico $_)" }
+    [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit 1
+}
 . (Join-Path $PSScriptRoot 'Nucleo.ps1')
 
 [xml]$xaml = @'
@@ -323,7 +326,10 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
             <Path Data="M1,0 V12 H13" StrokeThickness="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False" Stroke="{Binding Stroke, ElementName=Aro}"/>
             <Path Data="M0,12 H12 V0" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False" Stroke="{Binding Stroke, ElementName=Aro}"/>
           </Grid>
-          <Button x:Name="Fabrica" Content="Dejar de fábrica" Style="{StaticResource Enlace}" Margin="-4,6,0,0" ToolTip="Deja el juego como recién instalado"/>
+          <DockPanel Margin="0,6,0,0">
+            <Button x:Name="Registro" DockPanel.Dock="Right" Content="Ver registro" Style="{StaticResource Enlace}" Margin="0,0,-4,0" ToolTip="Abre el archivo con todo lo que hizo el programa, para enviarlo si algo falla"/>
+            <Button x:Name="Fabrica" Content="Dejar de fábrica" Style="{StaticResource Enlace}" ToolTip="Deja el juego como recién instalado"/>
+          </DockPanel>
         </StackPanel>
       </Border>
       <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
@@ -417,7 +423,7 @@ $ui.Aro.Stroke = $Luz
 }
 $ui.Version.Text = "Versión $Version"
 $ventana.Title = "Optimizador de Matrix DMO $Version"
-$estado = @{ Equipo = $null; Rec = $null; Exe = $null; Launcher = $null; Fps = 60; Perfiles = @(); Ocupado = $false; Nueva = $null; AlConfirmar = $null
+$estado = @{ Abierto = $false; AvisoAbierto = $false; Equipo = $null; Rec = $null; Exe = $null; Launcher = $null; Fps = 60; Perfiles = @(); Ocupado = $false; Nueva = $null; AlConfirmar = $null
     Trabajando = $false; Cerrar = $false; Reposo = $true; Cuadro = $null
     Animar = -not $SoloCrear -and [Windows.SystemParameters]::ClientAreaAnimation }   # respeta "Efectos de animación" de Windows
 
@@ -586,11 +592,19 @@ function Add-Linea([string]$Texto, [string]$Color = $Tono.Texto) {
 
 function Add-Paso($Paso, [double]$De, [double]$A) {
     # El paso ya esta hecho cuando llega aqui: solo se cuenta como salio.
-    $signo, $color = switch ($Paso.Estado) { 'ok' { 'OK', $Tono.Bien } 'manual' { '>>', $Tono.Aviso } default { '✖', $Tono.Mal } }
+    $signo, $color = switch ($Paso.Estado) { 'ok' { 'OK', $Tono.Bien } 'manual' { '>>', $Tono.Aviso } 'omitido' { '--', '#A3ADBE' } default { '✖', $Tono.Mal } }
     $g = New-Object Windows.Controls.Grid
     foreach ($w in '22', '130', '*') { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = [Windows.GridLength](New-Object Windows.GridLengthConverter).ConvertFromString($w); $g.ColumnDefinitions.Add($c) }
     $piezas = (New-Texto $color $signo), (New-Texto '#A3ADBE' $Paso.Nombre), (New-Texto $(if ($Paso.Estado -eq 'ok') { $Tono.Texto } else { $color }) '')
     for ($i = 0; $i -lt 3; $i++) { [Windows.Controls.Grid]::SetColumn($piezas[$i], $i); [void]$g.Children.Add($piezas[$i]) }
+    if ($Paso.Nota) {
+        # Debajo, el porque: que habia antes, donde se comprobo o por que no se aplica.
+        1..2 | ForEach-Object { $f = New-Object Windows.Controls.RowDefinition; $f.Height = 'Auto'; $g.RowDefinitions.Add($f) }
+        $n = New-Texto '#8793A8' $Paso.Nota
+        $n.FontSize = 11.5; $n.LineHeight = 16; $n.Margin = '0,0,0,4'
+        [Windows.Controls.Grid]::SetRow($n, 1); [Windows.Controls.Grid]::SetColumn($n, 1); [Windows.Controls.Grid]::SetColumnSpan($n, 2)
+        [void]$g.Children.Add($n)
+    }
     [void]$ui.Lineas.Children.Add($g)
     if ($estado.Animar) {
         for ($k = 1; $k -le 9; $k++) {
@@ -608,11 +622,12 @@ function Add-Paso($Paso, [double]$De, [double]$A) {
 
 function Update-Cuerpo {
     # En pantallas bajas, la consola en reposo se pliega para dejar sitio a los ajustes.
-    $ui.Cuerpo.Visibility = if ($estado.Reposo -and $ventana.ActualHeight -lt 900) { 'Collapsed' } else { 'Visible' }
+    $ui.Cuerpo.Visibility = if ($estado.Reposo -and -not $estado.Abierto -and $ventana.ActualHeight -lt 900) { 'Collapsed' } else { 'Visible' }
 }
 
 function Reset-Consola([string]$Tarea, [string]$Situacion, [string]$Color, [string]$Centro, [switch]$Reposo) {
     $estado.AlConfirmar = $null
+    $estado.AvisoAbierto = $false
     $estado.Reposo = [bool]$Reposo
     $ui.Lineas.Children.Clear()
     foreach ($b in 'Jugar', 'Confirmar', 'Volver') { $ui[$b].Visibility = 'Collapsed' }
@@ -646,9 +661,37 @@ function Show-Botones([string]$Confirmar) {
     [void]$ui.Volver.Focus()
 }
 
-function Show-Reposo {
+function Get-TextoAbierto {
+    $que = if ((Get-Abierto $estado.Exe $estado.Launcher) -eq 'launcher') { 'launcher' } else { 'juego' }
+    "El $que está abierto"
+    "Cierra el $que, por favor, para poder aplicar los cambios."
+    if ($que -eq 'juego') { 'El juego solo lee estos ajustes al arrancar: con él abierto no harían efecto.' }
+    else { 'El launcher guarda estas mismas opciones y podría deshacer los cambios.' }
+}
+
+function Update-Abierto {
+    # La consola avisa sola cuando se abre o se cierra el juego. No interrumpe un trabajo, una pregunta ni un resultado.
+    if (-not $estado.Exe -or $estado.Trabajando -or $estado.AlConfirmar) { return }
+    $a = [bool](Test-JuegoAbierto $estado.Exe $estado.Launcher)
+    if ($a -eq $estado.Abierto) { if (-not $espera.IsEnabled) { Update-Jugar }; return }
+    $estado.Abierto = $a
+    if ($a -and $estado.Reposo) { Show-Reposo }
+    elseif (-not $a -and ($estado.Reposo -or $estado.AvisoAbierto)) { Show-Reposo 'Ya está cerrado. Pulsa Aplicar para hacer los cambios.' }
+    else { Update-Jugar }
+}
+
+function Show-Reposo([string]$Mensaje) {
+    $estado.Abierto = $estado.Exe -and (Test-JuegoAbierto $estado.Exe $estado.Launcher)
+    if ($estado.Abierto) {
+        $titulo, $pide, $porque = Get-TextoAbierto
+        Reset-Consola 'consola' "$($titulo.Split(' ')[1]) abierto" $Tono.Aviso '!' -Reposo
+        foreach ($l in @("> $titulo", $Tono.Aviso), @($pide, $Tono.Texto), @($porque, '#A3ADBE')) { [void]$ui.Lineas.Children.Add((New-Texto $l[1] $l[0])) }
+        Set-Mensaje "$titulo. $pide"
+        Update-Jugar
+        return
+    }
     Reset-Consola 'consola' 'en espera' $Tono.Trabajo '--' -Reposo
-    $t = if (-not $estado.Equipo) { 'Detectando tu PC...' } elseif (-not $estado.Exe) { 'Pulsa «Cambiar carpeta» y elige el juego.' } else { 'Elige tus ajustes y pulsa Aplicar.' }
+    $t = if (-not $estado.Equipo) { 'Detectando tu PC...' } elseif (-not $estado.Exe) { 'Pulsa «Cambiar carpeta» y elige el juego.' } elseif ($Mensaje) { $Mensaje } else { 'Elige tus ajustes y pulsa Aplicar.' }
     [void]$ui.Lineas.Children.Add((New-Texto $Tono.Texto "> $t"))
     Set-Mensaje $t
     Update-Jugar
@@ -657,6 +700,7 @@ function Show-Reposo {
 function Show-Aviso([string]$Titulo, [string]$Texto, [string]$Color = $Tono.Aviso) {
     Reset-Consola 'aviso' 'detenido' $Color '!'
     Set-Mensaje $Titulo
+    Write-Registro "[aviso] $Titulo. $Texto"
     Add-Linea "> $Titulo" $Color
     Add-Linea $Texto
     Show-Botones
@@ -684,9 +728,17 @@ function Show-Final([string]$Titulo, [string]$Color = $Tono.Bien, [string[]]$Mas
     }
     else { Set-Centro $(if ($bien) { 'OK' } else { '!' }) }
     Set-Mensaje $Titulo
+    Write-Registro "Resultado: $Titulo. $(($Mas | Where-Object { $_ }) -join ' ')"
     Add-Linea "> $Titulo" $Color
-    foreach ($l in $Mas) { if ($l) { Add-Linea $l } }
+    foreach ($l in $Mas) { if ($l) { Add-Linea $l $(if ($l[0] -eq '✖') { $Tono.Mal } else { $Tono.Texto }) } }
     Show-Botones
+}
+
+function Get-ResumenFallos($Pasos, [string]$Resto) {
+    # Los motivos, juntos al final: quien no suba a leer los pasos tambien los ve.
+    foreach ($p in $Pasos) { if ($p.Estado -eq 'error') { "✖ $($p.Nombre): $($p.Detalle)" } }
+    $Resto
+    'Todo quedó anotado. Si no se arregla, pulsa «Ver registro» y envíalo.'
 }
 
 function Invoke-Trabajo([string]$Tarea, [string]$Inicio, [int]$Total, [string]$SiFalla, [scriptblock]$Hacer, [scriptblock]$AlTerminar) {
@@ -696,16 +748,21 @@ function Invoke-Trabajo([string]$Tarea, [string]$Inicio, [int]$Total, [string]$S
     try {
         Reset-Consola $Tarea 'trabajando' $Tono.Trabajo '0'
         Update-Efectos
+        Write-Registro "--- $Inicio"
         Add-Linea "> $Inicio" $Tono.Trabajo
         $hechos = @()
         & $Hacer | ForEach-Object {
             $n = $hechos.Count
             $hechos += $_
+            Write-Registro "[$($_.Estado)] $($_.Nombre): $((@($_.Detalle, $_.Nota, $_.Tecnico) | Where-Object { $_ }) -join ' | ')"
             Add-Paso $_ ([math]::Min(1, $n / $Total)) ([math]::Min(1, ($n + 1) / $Total))
         }
         & $AlTerminar $hechos
     }
-    catch { Show-Final $SiFalla $Tono.Mal $_.Exception.Message }
+    catch {
+        Write-Registro "[error] $(Get-Tecnico $_)"
+        Show-Final $SiFalla $Tono.Mal (Get-Motivo $_), 'Quedó anotado. Si no se arregla, pulsa «Ver registro» y envíalo.'
+    }
     finally {
         $estado.Trabajando = $false
         Update-NotaModoJuego
@@ -821,6 +878,7 @@ $ui.Actualizar.Add_Click({
         if ($estado.Nueva) {
             Show-Version "Instalando la $($estado.Nueva)..."
             Install-Version $estado.Nueva (Split-Path $PSScriptRoot)
+            Write-Registro "Actualizado de la $Version a la $($estado.Nueva)"
             Restart-Programa
             return
         }
@@ -836,6 +894,7 @@ $ui.Actualizar.Add_Click({
     }
     catch {
         $motivo = if ($_.Exception.GetBaseException() -is [Net.WebException]) { 'No pude conectar con GitHub. Revisa tu internet.' } else { $_.Exception.Message }
+        Write-Registro "[error] Al actualizar: $motivo | $(Get-Tecnico $_)"
         Show-Version $motivo '#FF8A80'
     }
     finally { $ventana.Cursor = $null; $ui.Actualizar.IsEnabled = $true }
@@ -867,6 +926,7 @@ $ui.Jugar.Add_Click({
         Show-Final 'Launcher guardado' -Mas 'Pulsa Abrir Matrix DMO cuando quieras jugar.'
         return
     }
+    Write-Registro "Abrir el juego: $($estado.Launcher)"
     Start-Juego
     $ui.Jugar.IsEnabled = $false
     $ui.Jugar.Content = 'Abriendo...'
@@ -886,7 +946,11 @@ $ui.Buscar.Add_Click({
 
 function Test-Libre([string]$Exe, [string]$Boton) {
     if (-not (Test-JuegoAbierto $Exe $estado.Launcher)) { return $true }
-    Show-Aviso 'El juego está abierto' "Cierra el juego y su launcher y pulsa $Boton otra vez."
+    $titulo, $pide, $porque = Get-TextoAbierto
+    Show-Aviso $titulo $pide
+    Add-Linea $porque '#A3ADBE'
+    Add-Linea "Cuando lo cierres, pulsa $Boton otra vez."
+    $estado.Abierto = $estado.AvisoAbierto = $true   # se quita solo al cerrarlo
     $false
 }
 
@@ -894,14 +958,15 @@ $ui.Aplicar.Add_Click({
     if ($estado.Trabajando -or -not (Test-Libre $estado.Exe 'Aplicar')) { return }
     $r = $ui.Res.SelectedItem
     $completa, $nitidez, $energia, $vsync, $modo = 'Completa', 'Nitidez', 'Energia', 'VSync', 'ModoJuego' | ForEach-Object { [bool]$ui[$_].IsChecked }
-    $total = 3 + $nitidez + $energia + ($vsync -and $completa) + ($modo -ne ((Get-ModoJuego) -ne 0))
+    $total = if ($estado.Equipo.Gpu.Marca -eq 'NVIDIA') { 7 } else { 6 }
+    Write-Registro "Pedido: $($r.Texto), $(if ($completa) { 'pantalla completa' } else { 'ventana' }), $($estado.Fps) FPS; nítida $nitidez; máximo rendimiento $energia; VSync $vsync; modo de juego $modo"
     Invoke-Trabajo 'aplicar' 'Aplicando los cambios...' $total 'No se pudo aplicar' {
         Invoke-Aplicar $estado.Equipo $estado.Exe $r.Ancho $r.Alto $completa $estado.Fps $nitidez $energia $vsync $modo
     } {
         param($Pasos)
-        if ($Pasos.Estado -contains 'error') { Show-Final 'Algo no se pudo aplicar' $Tono.Aviso 'Lo demás sí quedó guardado.' }
+        if ($Pasos.Estado -contains 'error') { Show-Final 'Algo no se pudo aplicar' $Tono.Aviso (Get-ResumenFallos $Pasos 'Lo demás sí quedó guardado y comprobado.') }
         elseif ($Pasos.Estado -contains 'manual') { Show-Final 'Falta un paso a mano' $Tono.Aviso (Get-PasosAmd $estado.Fps) }
-        else { Show-Final 'Listo para jugar' -Fps $estado.Fps }
+        else { Show-Final 'Listo para jugar' -Mas "Volví a leer los $(@($Pasos.Estado -eq 'ok').Count) cambios: todos quedaron guardados." -Fps $estado.Fps }
     }
 })
 
@@ -913,7 +978,7 @@ $ui.Restaurar.Add_Click({
     Invoke-Trabajo 'restaurar' 'Restaurando lo que tenías...' (4 + ($null -ne $b.ModoJuego)) 'No se pudo restaurar' { Invoke-Restaurar } {
         param($Pasos)
         Update-Extras
-        if ($Pasos.Estado -contains 'error') { Show-Final 'Algo no se pudo restaurar' $Tono.Aviso 'Pulsa Restaurar para intentarlo otra vez.' }
+        if ($Pasos.Estado -contains 'error') { Show-Final 'Algo no se pudo restaurar' $Tono.Aviso (Get-ResumenFallos $Pasos 'Pulsa Restaurar para intentarlo otra vez.') }
         else { Show-Final 'Restaurado' -Mas 'Todo está como antes de usar el optimizador.' }
     }
 })
@@ -936,10 +1001,24 @@ function Invoke-ClicFabrica {
     Invoke-Trabajo 'dejar de fábrica' 'Dejando el juego de fábrica...' 4 'No se pudo dejar de fábrica' { Invoke-Fabrica $estado.Equipo $estado.Exe } {
         param($Pasos)
         Update-Extras
-        if ($Pasos.Estado -contains 'error') { Show-Final 'Algo no se pudo cambiar' $Tono.Aviso 'Lo demás sí quedó de fábrica.' }
+        if ($Pasos.Estado -contains 'error') { Show-Final 'Algo no se pudo cambiar' $Tono.Aviso (Get-ResumenFallos $Pasos 'Lo demás sí quedó de fábrica.') }
         else { Show-Final 'El juego está de fábrica' }
     }
 }
+
+function Open-Registro { Start-Process explorer.exe "/select,`"$(Get-ArchivoRegistro)`"" }
+
+$ui.Registro.Add_Click({
+    if ($estado.Trabajando) { return }
+    if (-not (Test-Path -LiteralPath (Get-ArchivoRegistro))) { Show-Aviso 'Todavía no hay registro' 'Aparecerá cuando apliques algún cambio.'; return }
+    Open-Registro
+    Reset-Consola 'registro' 'listo' $Tono.Trabajo 'LOG'
+    Set-Mensaje 'Registro abierto'
+    Add-Linea '> Abrí la carpeta del registro' $Tono.Trabajo
+    Add-Linea 'Si algo falla, envía «registro.txt» a quien te ayude: dice qué cambió, qué falló y por qué.'
+    Add-Linea 'Lleva los datos de tu PC, como la gráfica. No lleva tu cuenta ni tu contraseña del juego.' '#A3ADBE'
+    Show-Botones
+})
 
 $ui.Limpiar.Add_Click({
     if ($estado.Trabajando) { return }
@@ -985,10 +1064,13 @@ $ui.Maximizar.Add_Click({ $ventana.WindowState = if ($ventana.WindowState -eq 'M
 $ui.CerrarVentana.Add_Click({ $ventana.Close() })
 
 # La ventana se queda abierta mientras se juega: al volver a ella, el peso puede haber cambiado.
-$ventana.Add_Activated({ Update-Basura; Update-Efectos; if (-not $espera.IsEnabled) { Update-Jugar } })
+$ventana.Add_Activated({ Update-Basura; Update-Efectos; Update-Abierto })
 # Sin la ventana delante no hay animaciones: no gastan grafica mientras se juega.
 $ventana.Add_Deactivated({ Update-Efectos })
 $ventana.Add_StateChanged({ Update-Efectos; Update-Barra })
+$vigia = New-Object Windows.Threading.DispatcherTimer
+$vigia.Interval = [timespan]::FromSeconds(3)
+$vigia.Add_Tick({ if ($ventana.WindowState -ne 'Minimized') { Update-Abierto } })
 $ventana.Add_SizeChanged({ Update-Cuerpo })
 $ventana.Add_PreviewKeyDown({ if ($estado.Trabajando) { $_.Handled = $true } })
 $ventana.Add_Closing({ if ($estado.Trabajando) { $_.Cancel = $true; $estado.Cerrar = $true } })   # termina los pasos y luego cierra
@@ -999,7 +1081,9 @@ if ($SoloCrear) { return }
 
 $ventana.Add_ContentRendered({
     try { Set-Equipo (Get-Equipo); Set-Juego (Find-Juego) }
-    catch { Show-Aviso 'No pude leer los datos del equipo' $_.Exception.Message $Tono.Mal }
+    catch { Write-Registro "[error] $(Get-Tecnico $_)"; Show-Aviso 'No pude leer los datos del equipo' $_.Exception.Message $Tono.Mal }
     Update-Botones
+    if ($estado.Equipo) { Write-Inicio $estado.Equipo $estado.Exe $estado.Launcher }
+    $vigia.Start()
 })
 [void]$ventana.ShowDialog()
