@@ -1,6 +1,6 @@
 # Optimizador de Matrix DMO
 
-**Versión 0.3.3** (en pruebas)
+**Versión 0.4.0** (en pruebas)
 
 Detecta tu PC y configura **Matrix DMO** para que vaya fluido sin gastar de más. Funciona en Windows 10 y 11 con gráficas NVIDIA, AMD e Intel.
 
@@ -11,7 +11,7 @@ Detecta tu PC y configura **Matrix DMO** para que vaya fluido sin gastar de más
 3. Abre `Optimizador.cmd`. Si Windows muestra un aviso, pulsa **Más información → Ejecutar de todas formas**. Aparece porque el archivo viene de internet y no está firmado.
 4. Elige **Ventana** o **Pantalla completa**.
 5. Elige un perfil: **Ahorro**, **Equilibrado** o **Calidad**. Si quieres, cambia la resolución o los FPS a tu gusto.
-6. Pulsa **Aplicar** y luego **Abrir Matrix DMO**.
+6. Pulsa **Aplicar**. La consola de abajo te muestra cada cambio y si salió bien. Al terminar, pulsa **Abrir Matrix DMO**.
 
 Para tener la última versión, pulsa **Buscar actualizaciones** dentro del programa. Si hay una nueva, el mismo botón la instala.
 
@@ -77,7 +77,7 @@ No modifica el ejecutable, no lee la memoria del juego, solo se conecta a intern
 
 ## Si algo falla
 
-- **No encuentra el juego:** pulsa **Cambiar** y elige `Jogadores.exe`.
+- **No encuentra el juego:** pulsa **Cambiar carpeta** y elige `Jogadores.exe`.
 - **Pide permisos de administrador:** clic derecho en `Optimizador.cmd` → **Ejecutar como administrador**.
 - **Sigue con tirones:** baja 10 o 15 FPS. Dentro del juego, reduce primero los efectos de otros jugadores y luego las sombras.
 
