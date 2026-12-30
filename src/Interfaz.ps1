@@ -563,11 +563,21 @@ function Reset-Consola([string]$Tarea, [string]$Situacion, [string]$Color, [stri
 
 function Set-Mensaje([string]$Texto) { [Windows.Automation.AutomationProperties]::SetName($ui.Consola, $Texto) }   # para lectores de pantalla
 
-function Show-Botones([switch]$Jugar, [string]$Confirmar) {
-    if ($Jugar -and (Test-Path -LiteralPath (Get-RutaLauncher))) { $ui.Jugar.Visibility = 'Visible' }
+function Update-Jugar {
+    # Siempre a la vista, salvo mientras trabaja o espera una respuesta.
+    $si = -not $estado.Trabajando -and -not $estado.AlConfirmar -and (Test-Path -LiteralPath (Get-RutaLauncher))
+    $ui.Jugar.Visibility = if ($si) { 'Visible' } else { 'Collapsed' }
+    if (-not $si) { return }
+    $abierto = [bool](Test-JuegoAbierto $estado.Exe)
+    $ui.Jugar.IsEnabled = -not $abierto
+    $ui.Jugar.Content = if ($abierto) { 'Juego abierto' } else { 'Abrir Matrix DMO' }
+}
+
+function Show-Botones([string]$Confirmar) {
     if ($Confirmar) { $ui.Confirmar.Content = $Confirmar; $ui.Confirmar.Visibility = 'Visible' }
     $ui.Volver.Content = if ($Confirmar) { 'Cancelar' } else { 'Cerrar' }
     $ui.Volver.Visibility = 'Visible'
+    Update-Jugar
     [void]$ui.Volver.Focus()
 }
 
@@ -576,6 +586,7 @@ function Show-Reposo {
     $t = if (-not $estado.Equipo) { 'Detectando tu PC...' } elseif (-not $estado.Exe) { 'Pulsa «Cambiar carpeta» y elige el juego.' } else { 'Elige tus ajustes y pulsa Aplicar.' }
     [void]$ui.Lineas.Children.Add((New-Texto $Tono.Texto "> $t"))
     Set-Mensaje $t
+    Update-Jugar
 }
 
 function Show-Aviso([string]$Titulo, [string]$Texto, [string]$Color = $Tono.Aviso) {
@@ -592,11 +603,11 @@ function Show-Pregunta([string]$Tarea, [string]$Titulo, [string[]]$Texto, [strin
     foreach ($l in @("> $Titulo") + $Texto) { [void]$ui.Lineas.Children.Add((New-Texto $(if ($l[0] -eq '>') { $Tono.Aviso } else { $Tono.Texto }) $l)) }
     if ($Aviso) { [void]$ui.Lineas.Children.Add((New-Texto $Tono.Mal $Aviso)) }
     $ui.Rollo.ScrollToTop()
-    Show-Botones -Confirmar $Confirmar
     $estado.AlConfirmar = $AlConfirmar
+    Show-Botones $Confirmar
 }
 
-function Show-Final([string]$Titulo, [string]$Color = $Tono.Bien, [string[]]$Mas, [int]$Fps, [switch]$Jugar) {
+function Show-Final([string]$Titulo, [string]$Color = $Tono.Bien, [string[]]$Mas, [int]$Fps) {
     $bien = $Color -eq $Tono.Bien
     Set-Progreso 1
     Set-Tono $Color
@@ -610,7 +621,7 @@ function Show-Final([string]$Titulo, [string]$Color = $Tono.Bien, [string[]]$Mas
     Set-Mensaje $Titulo
     Add-Linea "> $Titulo" $Color
     foreach ($l in $Mas) { if ($l) { Add-Linea $l } }
-    Show-Botones -Jugar:$Jugar
+    Show-Botones
 }
 
 function Invoke-Trabajo([string]$Tarea, [string]$Inicio, [int]$Total, [string]$SiFalla, [scriptblock]$Hacer, [scriptblock]$AlTerminar) {
@@ -634,6 +645,7 @@ function Invoke-Trabajo([string]$Tarea, [string]$Inicio, [int]$Total, [string]$S
         $estado.Trabajando = $false
         Update-NotaModoJuego
         Update-Botones
+        Update-Jugar
         Update-Efectos
         if ($estado.Cerrar) { $ventana.Close() }
     }
@@ -767,9 +779,16 @@ $ui.Actualizar.Add_Click({
 
 function Start-Juego { Start-Process explorer.exe "`"$(Get-RutaLauncher)`"" }   # igual que con doble clic
 
+# El launcher tarda en aparecer: se vuelve a mirar al rato por si no llego a abrirse.
+$espera = New-Object Windows.Threading.DispatcherTimer
+$espera.Interval = [timespan]::FromSeconds(8)
+$espera.Add_Tick({ $espera.Stop(); Update-Jugar })
+
 $ui.Jugar.Add_Click({
     Start-Juego
-    $ui.Jugar.Visibility = 'Collapsed'
+    $ui.Jugar.IsEnabled = $false
+    $ui.Jugar.Content = 'Abriendo...'
+    $espera.Stop(); $espera.Start()
     Set-Mensaje 'Abriendo Matrix DMO'
     Add-Linea '> Abriendo Matrix DMO...' $Tono.Trabajo
     Add-Linea 'Esta ventana se queda abierta. Puedes minimizarla.'
@@ -799,8 +818,8 @@ $ui.Aplicar.Add_Click({
     } {
         param($Pasos)
         if ($Pasos.Estado -contains 'error') { Show-Final 'Algo no se pudo aplicar' $Tono.Aviso 'Lo demás sí quedó guardado.' }
-        elseif ($Pasos.Estado -contains 'manual') { Show-Final 'Falta un paso a mano' $Tono.Aviso (Get-PasosAmd $estado.Fps) -Jugar }
-        else { Show-Final 'Listo para jugar' -Fps $estado.Fps -Jugar }
+        elseif ($Pasos.Estado -contains 'manual') { Show-Final 'Falta un paso a mano' $Tono.Aviso (Get-PasosAmd $estado.Fps) }
+        else { Show-Final 'Listo para jugar' -Fps $estado.Fps }
     }
 })
 
@@ -836,7 +855,7 @@ function Invoke-ClicFabrica {
         param($Pasos)
         Update-Extras
         if ($Pasos.Estado -contains 'error') { Show-Final 'Algo no se pudo cambiar' $Tono.Aviso 'Lo demás sí quedó de fábrica.' }
-        else { Show-Final 'El juego está de fábrica' -Jugar }
+        else { Show-Final 'El juego está de fábrica' }
     }
 }
 
@@ -868,7 +887,7 @@ function Invoke-ClicLimpiar {
 }
 
 # La ventana se queda abierta mientras se juega: al volver a ella, el peso puede haber cambiado.
-$ventana.Add_Activated({ Update-Basura; Update-Efectos })
+$ventana.Add_Activated({ Update-Basura; Update-Efectos; if (-not $espera.IsEnabled) { Update-Jugar } })
 # Sin la ventana delante no hay animaciones: no gastan grafica mientras se juega.
 $ventana.Add_Deactivated({ Update-Efectos })
 $ventana.Add_StateChanged({ Update-Efectos })

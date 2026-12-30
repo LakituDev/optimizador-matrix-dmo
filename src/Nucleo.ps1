@@ -4,7 +4,7 @@ if (-not ('MatrixDmo.Pantalla' -as [type])) {
     Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Nativo.cs')))
 }
 
-$Version        = '0.4.0'
+$Version        = '0.4.1'
 $Repo           = 'https://github.com/LakituDev/optimizador-matrix-dmo'
 $ExeJuego       = 'Jogadores.exe'
 $PerfilNvidia   = 'Matrix DMO'
