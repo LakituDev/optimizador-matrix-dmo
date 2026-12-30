@@ -1,17 +1,17 @@
 # Optimizador de Matrix DMO
 
-**Versión 0.4.2** (en pruebas)
+**Versión 0.5.0** (en pruebas)
 
 Detecta tu PC y configura **Matrix DMO** para que vaya fluido sin gastar de más. Funciona en Windows 10 y 11 con gráficas NVIDIA, AMD e Intel.
 
 ## Cómo usarlo
 
 1. **[Descarga el optimizador](https://github.com/LakituDev/optimizador-matrix-dmo/releases/latest/download/Optimizador-Matrix-DMO.zip)** y extrae el ZIP completo.
-2. Cierra el juego y su launcher.
+2. Cierra el juego y su launcher. Si se te olvida, la consola te lo pide.
 3. Abre `Optimizador.cmd`. Si Windows muestra un aviso, pulsa **Más información → Ejecutar de todas formas**. Aparece porque el archivo viene de internet y no está firmado.
 4. Elige **Ventana** o **Pantalla completa**.
 5. Elige un perfil: **Ahorro**, **Equilibrado** o **Calidad**. Si quieres, cambia la resolución o los FPS a tu gusto.
-6. Pulsa **Aplicar**. La consola de abajo te muestra cada cambio y si salió bien. Al terminar, pulsa **Abrir Matrix DMO**: el optimizador se queda abierto.
+6. Pulsa **Aplicar**. La consola de abajo vuelve a leer cada cambio para confirmar que quedó guardado. Si algo falla o no se aplica en tu PC, te dice por qué. Al terminar, pulsa **Abrir Matrix DMO**: el optimizador se queda abierto.
 
 Para tener la última versión, pulsa **Buscar actualizaciones** dentro del programa. Si hay una nueva, el mismo botón la instala.
 
@@ -76,6 +76,8 @@ Antes del primer cambio guarda una copia en `%LOCALAPPDATA%\MatrixDMO-Optimizado
 No modifica el ejecutable, no lee la memoria del juego, solo se conecta a internet cuando pulsas **Buscar actualizaciones** (a este repositorio de GitHub) y no queda funcionando después de cerrarlo. Aun así, las reglas las pone cada servidor: si tienes dudas, pregunta a un GM.
 
 ## Si algo falla
+
+Pulsa **Ver registro** y envía `registro.txt` a quien te ayude. Ahí queda anotado cada cambio, si se comprobó, qué falló y por qué, junto con los datos de tu PC (Windows, procesador, gráfica y su controlador, pantalla y carpeta del juego). No lleva tu cuenta ni tu contraseña del juego, y el nombre de usuario de Windows se oculta. El archivo está en `%LOCALAPPDATA%\MatrixDMO-Optimizador` y no se envía solo a ningún sitio.
 
 - **No encuentra el juego:** pulsa **Cambiar carpeta** y elige `Jogadores.exe`.
 - **El botón dice «Buscar launcher»:** no lo encontró solo. Púlsalo y elige el programa con el que abres el juego. Se acuerda para la próxima vez.
