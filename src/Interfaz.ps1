@@ -187,6 +187,10 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
               <StackPanel><TextBlock Text="Carpeta del juego" Style="{StaticResource Nota}"/>
                 <TextBlock x:Name="Ruta" Text="Buscando..." TextWrapping="Wrap" MaxHeight="58" TextTrimming="CharacterEllipsis"/>
                 <Button x:Name="Buscar" Content="Cambiar carpeta" Style="{StaticResource Enlace}" Margin="-4,2,0,0"/></StackPanel></DockPanel>
+            <DockPanel x:Name="Basura" Margin="0,0,0,14" Visibility="Collapsed"><TextBlock Text="&#xE74D;" Style="{StaticResource Icono}"/>
+              <StackPanel><TextBlock Text="Archivos basura del juego" Style="{StaticResource Nota}"/><TextBlock x:Name="BasuraPeso"/>
+                <TextBlock x:Name="BasuraNota" Style="{StaticResource Nota}" FontSize="11.5"/>
+                <Button x:Name="Limpiar" Content="Limpiar archivos basura" Style="{StaticResource Enlace}" Margin="-4,2,0,0"/></StackPanel></DockPanel>
             <TextBlock x:Name="Aviso" Style="{StaticResource Nota}" Foreground="#FFC670" Visibility="Collapsed"/>
           </StackPanel>
         </ScrollViewer>
@@ -270,7 +274,7 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
           <Button x:Name="Volver" DockPanel.Dock="Left" Content="Volver a los ajustes" Style="{StaticResource Boton}"/>
           <Grid>
             <Button x:Name="Jugar" Content="Abrir Matrix DMO" Style="{StaticResource Principal}" Margin="10,0,0,0"/>
-            <Button x:Name="Confirmar" Content="Sí, dejar de fábrica" Style="{StaticResource Principal}" Margin="10,0,0,0" Visibility="Collapsed"/>
+            <Button x:Name="Confirmar" Style="{StaticResource Principal}" Margin="10,0,0,0" Visibility="Collapsed"/>
           </Grid>
         </DockPanel>
       </Border>
@@ -298,7 +302,7 @@ foreach ($n in $xaml.SelectNodes('//*[@*[local-name()="Name"]]')) {
 }
 $ui.Version.Text = "Versión $Version"
 $ventana.Title = "Optimizador de Matrix DMO $Version"
-$estado = @{ Equipo = $null; Rec = $null; Exe = $null; Fps = 60; Perfiles = @(); Ocupado = $false; Nueva = $null }
+$estado = @{ Equipo = $null; Rec = $null; Exe = $null; Fps = 60; Perfiles = @(); Ocupado = $false; Nueva = $null; AlConfirmar = $null }
 
 function Update-Botones {
     $modo = $ui.Ventana.IsChecked -or $ui.Completa.IsChecked
@@ -375,16 +379,27 @@ function Set-Perfil([string]$Nombre) {
 
 function Show-Ajustes { $ui.Resultado.Visibility = 'Collapsed'; $ui.Ajustes.Visibility = 'Visible' }
 
-function Show-Resultado([string]$Cabecera, [string]$Texto, [string]$Color = '#EEF1F6', [switch]$Jugar, [switch]$Confirmar) {
+function Show-Resultado([string]$Cabecera, [string]$Texto, [string]$Color = '#EEF1F6', [switch]$Jugar, [string]$Confirmar, [scriptblock]$AlConfirmar) {
     $ui.Cabecera.Text = $Cabecera
     $ui.Cabecera.Foreground = $Color
     $ui.Texto.Text = $Texto
     $ui.Jugar.Visibility = if ($Jugar -and (Test-Path -LiteralPath (Get-RutaLauncher))) { 'Visible' } else { 'Collapsed' }
+    $ui.Confirmar.Content = $Confirmar
+    $estado.AlConfirmar = $AlConfirmar
     $ui.Confirmar.Visibility = if ($Confirmar) { 'Visible' } else { 'Collapsed' }
     $ui.Volver.Content = if ($Confirmar) { 'Cancelar' } else { 'Volver a los ajustes' }
     $ui.Ajustes.Visibility = 'Collapsed'
     $ui.Resultado.Visibility = 'Visible'
     [void]$ui.Volver.Focus()
+}
+
+function Update-Basura {
+    $b = try { Get-Basura $estado.Exe } catch { $null }
+    $ui.Basura.Visibility = if ($b) { 'Visible' } else { 'Collapsed' }
+    if (-not $b) { return }
+    $ui.BasuraPeso.Text = if ($b.Total) { Format-Peso $b.Bytes } else { 'Nada que limpiar' }
+    $ui.BasuraNota.Text = 'Informes que el juego guarda en «crashs» cuando falla. No hacen falta para jugar.'
+    $ui.Limpiar.Visibility = if ($b.Total) { 'Visible' } else { 'Collapsed' }
 }
 
 function Get-RutaLauncher { if ($estado.Exe) { Join-Path (Split-Path $estado.Exe) 'Launcher.exe' } else { 'no-existe' } }
@@ -395,6 +410,7 @@ function Set-Juego([string]$Exe) {
     $ui.Ruta.Text = if ($Exe) { ((Split-Path $Exe) -split '\\' | Select-Object -Last 2) -join '\' } else { "No lo encontré. Pulsa «Cambiar carpeta» y elige $ExeJuego." }
     $ui.Ruta.ToolTip = if ($Exe) { Split-Path $Exe } else { $null }
     Update-Extras
+    Update-Basura
     if (-not $estado.Equipo) { return }
     $a = try { Get-Aplicado $estado.Equipo $Exe } catch { $null }
     if (-not $a) { return }
@@ -566,10 +582,12 @@ Matrix DMO quedará con su configuración original:
 No borra tu cuenta ni las opciones de dentro del juego.
 
 Si te arrepientes, pulsa Restaurar: vuelve a lo que tenías antes de usar el optimizador.
-"@ -Confirmar
+"@ -Confirmar 'Sí, dejar de fábrica' -AlConfirmar { Invoke-ClicFabrica }
 })
 
-$ui.Confirmar.Add_Click({
+$ui.Confirmar.Add_Click({ if ($estado.AlConfirmar) { & $estado.AlConfirmar } })
+
+function Invoke-ClicFabrica {
     if (Test-JuegoAbierto $estado.Exe) {
         Show-Resultado 'El juego está abierto' 'Cierra el juego y su launcher, vuelve a los ajustes y pulsa Dejar de fábrica otra vez.' '#FFC670'
         return
@@ -583,7 +601,40 @@ $ui.Confirmar.Add_Click({
         else { Show-Resultado 'El juego está de fábrica' $t -Jugar }
     } catch { Show-Resultado 'No se pudo dejar de fábrica' $_.Exception.Message '#FF8A80' }
     finally { $ventana.Cursor = $null; Update-Botones }
+}
+
+$ui.Limpiar.Add_Click({
+    Update-Basura
+    $b = Get-Basura $estado.Exe
+    if (-not $b -or -not $b.Total) { return }
+    Show-Resultado '¿Limpiar los archivos basura?' @"
+Se borrarán $($b.Total) archivos de la carpeta «crashs» del juego y liberarás $(Format-Peso $b.Bytes).
+
+Son informes que el juego guarda cuando falla o se queda colgado. No hacen falta para jugar y no se borra nada más.
+
+Si el equipo del juego te pidió alguno para revisar un fallo, envíaselo antes.
+
+Esto no se puede deshacer, tampoco con Restaurar.
+"@ -Confirmar 'Sí, limpiar' -AlConfirmar { Invoke-ClicLimpiar }
 })
+
+function Invoke-ClicLimpiar {
+    if (Test-JuegoAbierto $estado.Exe) {
+        Show-Resultado 'El juego está abierto' 'Cierra el juego y su launcher, y pulsa Limpiar archivos basura otra vez.' '#FFC670'
+        return
+    }
+    $ventana.Cursor = 'Wait'
+    try {
+        $r = Clear-Basura $estado.Exe
+        $t = "Borré $($r.Borrados) archivos y liberaste $(Format-Peso $r.Bytes)."
+        if ($r.Fallos) { Show-Resultado 'Quedaron archivos sin borrar' "$t`n`nNo pude borrar $($r.Fallos). Reinicia el PC e inténtalo otra vez." '#FFC670' }
+        else { Show-Resultado 'Carpeta limpia' "$t`n`nEl juego creará informes nuevos si vuelve a fallar. Puedes limpiarlos aquí cuando quieras." }
+    } catch { Show-Resultado 'No se pudo limpiar' $_.Exception.Message '#FF8A80' }
+    finally { $ventana.Cursor = $null; Update-Basura }
+}
+
+# La ventana se queda abierta mientras se juega: al volver a ella, el peso puede haber cambiado.
+$ventana.Add_Activated({ Update-Basura })
 
 Update-Botones
 if ($SoloCrear) { return }

@@ -4,7 +4,7 @@ if (-not ('MatrixDmo.Pantalla' -as [type])) {
     Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Nativo.cs')))
 }
 
-$Version        = '0.3.2'
+$Version        = '0.3.3'
 $Repo           = 'https://github.com/LakituDev/optimizador-matrix-dmo'
 $ExeJuego       = 'Jogadores.exe'
 $PerfilNvidia   = 'Matrix DMO'
@@ -175,6 +175,36 @@ function Set-VideoIni([string]$Ini, [int]$Ancho, [int]$Alto, [bool]$PantallaComp
         else { $t = "[Video]`r`n$k=$($valores[$k])`r`n" + $t }
     }
     [IO.File]::WriteAllText($Ini, $t, $enc)
+}
+
+# ---------- Archivos basura ----------
+
+function Get-Basura([string]$Exe) {
+    # Informes que el juego guarda en "crashs" cuando falla. $null si no existe la carpeta.
+    if (-not $Exe) { return $null }
+    $d = Get-Item -LiteralPath (Join-Path (Split-Path $Exe) 'crashs') -Force -ErrorAction SilentlyContinue
+    # Un enlace podria apuntar a otra carpeta: ahi no se borra nada.
+    if (-not $d -or -not $d.PSIsContainer -or ($d.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $null }
+    $f = @($d.GetFiles() | Where-Object { $_.Extension -in '.dmp', '.log', '.txt' })
+    [pscustomobject]@{ Archivos = $f; Total = $f.Count; Bytes = [long]($f | Measure-Object Length -Sum).Sum }
+}
+
+function Clear-Basura([string]$Exe) {
+    $b = Get-Basura $Exe
+    $r = [pscustomobject]@{ Borrados = 0; Bytes = [long]0; Fallos = 0 }
+    if ($b) {
+        foreach ($f in $b.Archivos) {
+            try { $n = $f.Length; [IO.File]::Delete($f.FullName); $r.Borrados++; $r.Bytes += $n } catch { $r.Fallos++ }
+        }
+    }
+    $r
+}
+
+function Format-Peso([long]$Bytes) {
+    $es = [Globalization.CultureInfo]::GetCultureInfo('es-ES')
+    if ($Bytes -ge 1GB) { ($Bytes / 1GB).ToString('N1', $es) + ' GB' }
+    elseif ($Bytes -ge 1MB) { ($Bytes / 1MB).ToString('N0', $es) + ' MB' }
+    else { [math]::Ceiling($Bytes / 1KB).ToString('N0', $es) + ' KB' }
 }
 
 # ---------- Limite de FPS segun la marca ----------
