@@ -74,6 +74,14 @@ namespace MatrixDmo {
 
         // Identidad propia en la barra de tareas, separada de PowerShell.
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SetCurrentProcessExplicitAppUserModelID(string id);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int modo);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        // Pone delante una ventana ya abierta, aunque este minimizada.
+        public static bool Traer(IntPtr h) {
+            if (IsIconic(h)) ShowWindow(h, 9);
+            return SetForegroundWindow(h);
+        }
         public static void Separar(string id) { SetCurrentProcessExplicitAppUserModelID(id); }
 
         [StructLayout(LayoutKind.Sequential)] struct RECTA { public int L, T, R, B; }

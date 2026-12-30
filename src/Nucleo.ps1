@@ -4,19 +4,59 @@ if (-not ('MatrixDmo.Pantalla' -as [type])) {
     Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Nativo.cs')))
 }
 
-$Version        = '0.6.0'
+$Version        = '0.6.1'
 $Repo           = 'https://github.com/LakituDev/optimizador-matrix-dmo'
 $ExeJuego       = 'Jogadores.exe'
 $PerfilNvidia   = 'Matrix DMO'
 $ClaveGpu       = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
 $ClaveCapas     = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
 $ClaveJuego     = 'HKCU:\Software\Microsoft\GameBar'
-$CarpetaDatos   = Join-Path $env:LOCALAPPDATA 'MatrixDMO-Optimizador'
-$ArchivoBackup  = Join-Path $CarpetaDatos 'respaldo.json'
-$ArchivoLauncher = Join-Path $CarpetaDatos 'launcher.txt'   # solo si se elige a mano
 $FpsMin = 30
 $FpsMax = 240
 . (Join-Path $PSScriptRoot 'Idiomas.ps1')
+
+# ---------- Carpeta logs ----------
+
+# Todo lo que guarda el programa va en logs, junto a Optimizador.cmd. En la carpeta del juego no se deja nada.
+$CarpetaVieja = Join-Path $env:LOCALAPPDATA 'MatrixDMO-Optimizador'   # hasta la 0.6.0
+
+function Set-CarpetaDatos([string]$Carpeta) {
+    $script:CarpetaDatos    = $Carpeta
+    $script:ArchivoBackup   = Join-Path $Carpeta 'respaldo.json'
+    $script:ArchivoLauncher = Join-Path $Carpeta 'launcher.txt'   # solo si se elige a mano
+}
+Set-CarpetaDatos (Join-Path (Split-Path $PSScriptRoot) 'logs')
+
+function Initialize-Datos {
+    try {
+        New-Item $CarpetaDatos -ItemType Directory -Force | Out-Null
+        $p = Join-Path $CarpetaDatos 'prueba.tmp'
+        [IO.File]::WriteAllText($p, ''); [IO.File]::Delete($p)
+    }
+    catch {
+        # Carpeta protegida, como Archivos de programa. Sin un sitio para la copia no se podria restaurar.
+        $motivo = Get-Tecnico $_
+        Set-CarpetaDatos $CarpetaVieja
+        Write-Registro "[aviso] No pude escribir en la carpeta logs, sigo en la anterior: $motivo"
+        return
+    }
+    # Lo de versiones anteriores se trae una vez: sin la copia, Restaurar no sabria a que volver.
+    $traidos = foreach ($f in 'registro.txt', 'respaldo.json', 'launcher.txt', 'idioma.txt') {
+        $de = Join-Path $CarpetaVieja $f; $a = Join-Path $CarpetaDatos $f
+        try {
+            if (-not (Test-Path -LiteralPath $de)) { continue }
+            if (-not (Test-Path -LiteralPath $a)) { Move-Item -LiteralPath $de $a; $f }
+            elseif ($f -eq 'registro.txt') {
+                # Ya hay uno nuevo: se unen, con lo antiguo primero.
+                [IO.File]::WriteAllText($a, [IO.File]::ReadAllText($de) + [IO.File]::ReadAllText($a), (New-Object Text.UTF8Encoding $true))
+                Remove-Item -LiteralPath $de; $f
+            }
+        }
+        catch { Write-Registro "[error] No pude traer $f de la carpeta anterior: $(Get-Tecnico $_)" }
+    }
+    if ($traidos) { Write-Registro "Traído de la carpeta anterior a logs: $($traidos -join ', ')" }
+    try { if ((Test-Path -LiteralPath $CarpetaVieja) -and -not (Get-ChildItem -LiteralPath $CarpetaVieja -Force)) { Remove-Item -LiteralPath $CarpetaVieja } } catch { }
+}
 
 # ---------- Registro ----------
 

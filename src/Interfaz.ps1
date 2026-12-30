@@ -8,6 +8,53 @@ trap {
 }
 . (Join-Path $PSScriptRoot 'Nucleo.ps1')
 
+# ---------- Una sola ventana ----------
+
+# El candado lo tiene la primera que se abre, y ahi apunta cual es su ventana. Si el programa se cierra
+# o falla, Windows lo suelta solo.
+$Candado = @{ Nombre = 'Local\LakituDev.OptimizadorMatrixDMO'; Llave = $null; Nota = $null }
+
+function Lock-Programa {
+    # $true si no habia otro abierto.
+    $nuevo = $false
+    try { $llave = New-Object Threading.Mutex $false, $Candado.Nombre, ([ref]$nuevo) }
+    catch { if ($_.Exception.GetBaseException() -is [UnauthorizedAccessException]) { return $false }; throw }   # el otro va como administrador
+    if (-not $nuevo) { $llave.Dispose(); return $false }
+    $Candado.Llave = $llave
+    $Candado.Nota = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateOrOpen("$($Candado.Nombre).ventana", 8)
+    $true
+}
+
+function Unlock-Programa {
+    foreach ($x in 'Nota', 'Llave') { if ($Candado[$x]) { $Candado[$x].Dispose(); $Candado[$x] = $null } }
+}
+
+function Set-VentanaAbierta([IntPtr]$Ventana) {
+    if (-not $Candado.Nota) { return }
+    $v = $Candado.Nota.CreateViewAccessor(); $v.Write(0, $Ventana.ToInt64()); $v.Dispose()
+}
+
+function Show-Abierta {
+    # Trae al frente la que ya estaba. Si aun se esta abriendo, no hace falta: saldra sola.
+    try {
+        $n = [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting("$($Candado.Nombre).ventana")
+        $v = $n.CreateViewAccessor(); $h = $v.ReadInt64(0); $v.Dispose(); $n.Dispose()
+        if ($h) { [void][MatrixDmo.Titulo]::Traer([IntPtr]$h) }
+    }
+    catch {
+        $c = Read-Idioma
+        $Lengua.Codigo = if ($c) { $c } else { Get-IdiomaWindows }
+        [void][Windows.MessageBox]::Show((T 'El optimizador ya está abierto.'), 'Matrix DMO')
+    }
+}
+
+if (-not $SoloCrear -and -not (Lock-Programa)) {
+    Write-Registro 'Ya estaba abierto: no se abre otra ventana'
+    Show-Abierta
+    exit 0
+}
+if (-not $SoloCrear) { Initialize-Datos }
+
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -347,8 +394,8 @@ trap {
           </DockPanel>
         </StackPanel>
       </Border>
-      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-        <StackPanel Margin="26,18,26,2">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Background="Transparent">
+        <StackPanel x:Name="Opciones" Margin="26,18,26,2">
           <TextBlock Text="¿Cómo quieres jugar?" Style="{StaticResource Titulo}"/>
           <UniformGrid Columns="2" Margin="-4,0,-4,16">
             <RadioButton x:Name="Ventana" Content="Ventana" GroupName="m" Style="{StaticResource Eleccion}" Margin="4,0"/>
@@ -434,7 +481,12 @@ $area = [Windows.SystemParameters]::WorkArea
 $ventana.Height = [math]::Min($ventana.Height, $area.Height)
 $ventana.Width = [math]::Min($ventana.Width, $area.Width)
 [MatrixDmo.Titulo]::Separar('LakituDev.OptimizadorMatrixDMO')
-$ventana.Add_SourceInitialized({ [MatrixDmo.Titulo]::Oscuro((New-Object Windows.Interop.WindowInteropHelper $ventana).Handle) })
+$ventana.Add_SourceInitialized({
+    $h = (New-Object Windows.Interop.WindowInteropHelper $ventana).Handle
+    [MatrixDmo.Titulo]::Oscuro($h)
+    Set-VentanaAbierta $h
+})
+$ventana.Add_Closed({ Unlock-Programa })
 $dibujo = New-Object Windows.Media.DrawingVisual
 $lienzo = $dibujo.RenderOpen()
 $lienzo.DrawImage($ventana.FindResource('Emblema'), (New-Object Windows.Rect 0, 0, 64, 64))
@@ -489,6 +541,15 @@ function Set-Hecho([string]$Eleccion) {
     $estado.Huella = if ($Eleccion) { try { Get-Huella } catch { $null } }
 }
 
+function Set-Opciones([bool]$Si) {
+    # Los ajustes se atenuan todos por igual, sin cambiar de forma. El teclado ya esta parado mientras trabaja.
+    if ($Si -eq $ui.Opciones.IsHitTestVisible) { return }
+    $ui.Opciones.IsHitTestVisible = $Si
+    $a = if ($Si) { 1 } else { 0.45 }
+    $ui.Opciones.BeginAnimation([Windows.UIElement]::OpacityProperty, $(if ($estado.Animar) { New-Animacion $ui.Opciones.Opacity $a 0.25 }))
+    $ui.Opciones.Opacity = $a
+}
+
 function Update-Botones {
     $modo = $ui.Ventana.IsChecked -or $ui.Completa.IsChecked
     $ui.Aplicar.IsEnabled = [bool]($estado.Equipo -and $estado.Equipo.Gpu -and $estado.Exe -and $modo)
@@ -506,7 +567,9 @@ function Update-Botones {
     $ui.Restaurar.IsEnabled = Test-Path -LiteralPath $ArchivoBackup
     $ui.Fabrica.IsEnabled = [bool]($estado.Equipo -and $estado.Exe)
     $ui.VSync.IsEnabled = [bool]$ui.Completa.IsChecked
-    $ui.Idioma.IsEnabled = -not $estado.Trabajando
+    # Mientras trabaja no se toca nada mas: ni ajustes, ni carpeta, ni actualizar.
+    foreach ($b in 'Idioma', 'Buscar', 'Limpiar', 'Actualizar', 'Novedades', 'Registro') { $ui[$b].IsEnabled = -not $estado.Trabajando }
+    Set-Opciones (-not $estado.Trabajando)
     if ($estado.Trabajando) { $ui.Aplicar.IsEnabled = $ui.Restaurar.IsEnabled = $ui.Fabrica.IsEnabled = $false }
     $ui.Reflejo.Visibility = if ($ui.Aplicar.IsEnabled) { 'Visible' } else { 'Collapsed' }
 }
@@ -604,7 +667,7 @@ $motor = [runspacefactory]::CreateRunspace()
 $motor.ApartmentState = 'STA'; $motor.ThreadOptions = 'ReuseThread'
 $motor.Open()
 $carga = [powershell]::Create(); $carga.Runspace = $motor
-[void]$carga.AddScript('param($Nucleo, $Comun) . $Nucleo; $Lengua = $Comun').AddArgument((Join-Path $PSScriptRoot 'Nucleo.ps1')).AddArgument($Lengua).BeginInvoke()
+[void]$carga.AddScript('param($Nucleo, $Comun, $Datos) . $Nucleo; $Lengua = $Comun; Set-CarpetaDatos $Datos').AddArgument((Join-Path $PSScriptRoot 'Nucleo.ps1')).AddArgument($Lengua).AddArgument($CarpetaDatos).BeginInvoke()
 
 function Invoke-Motor([string]$Orden, [object[]]$Datos) {
     # Entrega cada resultado en cuanto sale.
@@ -1004,6 +1067,7 @@ function Show-Version([string]$Texto, [string]$Color = '#A3ADBE') {
 }
 
 function Restart-Programa {
+    Unlock-Programa   # si no, la nueva creeria que ya hay una abierta
     Start-Process (Join-Path (Split-Path $PSScriptRoot) 'Optimizador.cmd')
     $ventana.Close()
 }

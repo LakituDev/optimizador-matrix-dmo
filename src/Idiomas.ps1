@@ -68,6 +68,11 @@ $lista = @(
     'Version {0}'
     'Versi {0}'
 
+    'El optimizador ya está abierto.'
+    'O otimizador já está aberto.'
+    'The optimizer is already open.'
+    'Pengoptimal sudah terbuka.'
+
     'Idioma'
     'Idioma'
     'Language'
