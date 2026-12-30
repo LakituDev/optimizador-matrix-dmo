@@ -8,7 +8,7 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Optimizador de Matrix DMO" Width="900" Height="792" MinWidth="780" MinHeight="420"
+        Title="Optimizador de Matrix DMO" Width="960" Height="985" MinWidth="780" MinHeight="540"
         WindowStartupLocation="CenterScreen" Background="#14171F" Foreground="#EEF1F6"
         FontFamily="Segoe UI" FontSize="14" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
   <Window.Resources>
@@ -25,12 +25,16 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
 
     <!-- Botones, modos y perfiles comparten forma; cambia el color -->
     <ControlTemplate x:Key="Plantilla" TargetType="ButtonBase">
-      <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
-      </Border>
+      <Grid>
+        <Border x:Name="luz" Background="#FFA62B" CornerRadius="6" Visibility="Collapsed"><Border.Effect><DropShadowEffect Color="#FFA62B" BlurRadius="14" ShadowDepth="0" Opacity="0.55"/></Border.Effect></Border>
+        <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+          <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+        </Border>
+      </Grid>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.85"/></Trigger>
+        <Trigger Property="ToggleButton.IsChecked" Value="True"><Setter TargetName="luz" Property="Visibility" Value="Visible"/><Setter TargetName="b" Property="Opacity" Value="1"/></Trigger>
         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#EEF1F6"/></Trigger>
         <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.4"/></Trigger>
       </ControlTemplate.Triggers>
@@ -77,7 +81,7 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
 
     <!-- Interruptor -->
     <Style TargetType="CheckBox" x:Key="Interruptor">
-      <Setter Property="Foreground" Value="#EEF1F6"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,0,14"/>
+      <Setter Property="Foreground" Value="#EEF1F6"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,0,8"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -199,25 +203,82 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
 
     <!-- Derecha: ajustes -->
     <DockPanel x:Name="Ajustes" Grid.Column="1">
-      <Border DockPanel.Dock="Bottom" Padding="26,14,26,12" BorderBrush="#262D3B" BorderThickness="0,1,0,0">
+      <Border DockPanel.Dock="Bottom" Padding="26,12,26,12" BorderBrush="#262D3B" BorderThickness="0,1,0,0">
         <StackPanel>
           <DockPanel>
             <Button x:Name="Restaurar" DockPanel.Dock="Left" Content="Restaurar" Style="{StaticResource Boton}" Margin="0,0,10,0" ToolTip="Vuelve a la configuración que tenías antes de usar el optimizador"/>
-            <Button x:Name="Aplicar" Content="Aplicar" Style="{StaticResource Principal}"/>
+            <Grid>
+              <Button x:Name="Aplicar" Content="Aplicar" Style="{StaticResource Principal}"/>
+              <Border x:Name="Reflejo" IsHitTestVisible="False" ClipToBounds="True" Margin="3" Visibility="Collapsed">
+                <Rectangle Width="60" HorizontalAlignment="Left">
+                  <Rectangle.Fill><LinearGradientBrush EndPoint="1,0"><GradientStop Color="#00FFFFFF"/><GradientStop Color="#80FFFFFF" Offset="0.5"/><GradientStop Color="#00FFFFFF" Offset="1"/></LinearGradientBrush></Rectangle.Fill>
+                  <Rectangle.RenderTransform><TranslateTransform x:Name="ReflejoX" X="-80"/></Rectangle.RenderTransform>
+                </Rectangle>
+              </Border>
+            </Grid>
           </DockPanel>
+
+          <!-- Consola: cuenta aqui mismo lo que hace el programa -->
+          <Grid x:Name="Consola" Margin="0,12,0,0">
+            <Border Background="#080C12"><Border.Effect><DropShadowEffect x:Name="Halo" Color="#6FE3F5" BlurRadius="18" ShadowDepth="0" Opacity="0"/></Border.Effect></Border>
+            <Border x:Name="Marco" Background="#080C12" BorderBrush="#28404B" BorderThickness="1">
+              <Grid ClipToBounds="True">
+                <Rectangle>
+                  <Rectangle.Fill>
+                    <DrawingBrush TileMode="Tile" Viewport="0,0,18,18" ViewportUnits="Absolute" Viewbox="0,0,18,18" ViewboxUnits="Absolute">
+                      <DrawingBrush.Drawing><GeometryDrawing Brush="#0E6FE3F5" Geometry="M0,0 H18 V1 H1 V18 H0 Z"/></DrawingBrush.Drawing>
+                    </DrawingBrush>
+                  </Rectangle.Fill>
+                </Rectangle>
+                <Rectangle x:Name="Rayo" Height="40" VerticalAlignment="Top" Visibility="Collapsed">
+                  <Rectangle.Fill><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#006FE3F5"/><GradientStop Color="#286FE3F5" Offset="1"/></LinearGradientBrush></Rectangle.Fill>
+                  <Rectangle.RenderTransform><TranslateTransform x:Name="RayoY" Y="-40"/></Rectangle.RenderTransform>
+                </Rectangle>
+                <Rectangle x:Name="Destello" Fill="#7BD88F" Opacity="0"/>
+                <StackPanel>
+                  <DockPanel Margin="16,8,16,7">
+                    <TextBlock x:Name="Situacion" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="12.5" Foreground="{Binding Stroke, ElementName=Aro}"/>
+                    <TextBlock x:Name="Tarea" FontFamily="Consolas" FontSize="12.5" Foreground="#A3ADBE"/>
+                  </DockPanel>
+                  <UniformGrid x:Name="Segmentos" Rows="1" Height="6" Margin="14,0,14,8"/>
+                  <DockPanel x:Name="Cuerpo" Height="194" Margin="14,2,6,10">
+                    <StackPanel Width="134" Margin="0,0,14,0">
+                      <Grid Width="100" Height="100" Margin="0,0,0,8">
+                        <Ellipse x:Name="Aro" StrokeThickness="2" StrokeDashArray="11 5 2 5" Opacity="0.7" RenderTransformOrigin="0.5,0.5"><Ellipse.RenderTransform><RotateTransform x:Name="Giro"/></Ellipse.RenderTransform></Ellipse>
+                        <Ellipse Margin="10" Stroke="#1B2530" StrokeThickness="6"/>
+                        <Ellipse x:Name="Arco" Margin="10" StrokeThickness="6" StrokeDashArray="0 100" RenderTransformOrigin="0.5,0.5" Stroke="{Binding Stroke, ElementName=Aro}"><Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform></Ellipse>
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock x:Name="Centro" FontFamily="Consolas" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                          <TextBlock x:Name="Unidad" FontFamily="Consolas" FontSize="12" Foreground="#A3ADBE" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                      </Grid>
+                      <Button x:Name="Jugar" Content="Abrir Matrix DMO" Style="{StaticResource Principal}" FontSize="13" Padding="4,6" Margin="0,0,0,6" Visibility="Collapsed"/>
+                      <Button x:Name="Confirmar" Style="{StaticResource Principal}" FontSize="13" Padding="4,6" Margin="0,0,0,6" Visibility="Collapsed"/>
+                      <Button x:Name="Volver" Style="{StaticResource Boton}" FontSize="13" Padding="4,5" Visibility="Collapsed"/>
+                    </StackPanel>
+                    <ScrollViewer x:Name="Rollo" VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel x:Name="Lineas"/></ScrollViewer>
+                  </DockPanel>
+                </StackPanel>
+              </Grid>
+            </Border>
+            <Path Data="M1,13 V1 H13" StrokeThickness="2" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Stroke="{Binding Stroke, ElementName=Aro}"/>
+            <Path Data="M0,1 H12 V13" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False" Stroke="{Binding Stroke, ElementName=Aro}"/>
+            <Path Data="M1,0 V12 H13" StrokeThickness="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False" Stroke="{Binding Stroke, ElementName=Aro}"/>
+            <Path Data="M0,12 H12 V0" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False" Stroke="{Binding Stroke, ElementName=Aro}"/>
+          </Grid>
           <Button x:Name="Fabrica" Content="Dejar de fábrica" Style="{StaticResource Enlace}" Margin="-4,6,0,0" ToolTip="Deja el juego como recién instalado"/>
         </StackPanel>
       </Border>
       <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-        <StackPanel Margin="26,22,26,8">
+        <StackPanel Margin="26,18,26,2">
           <TextBlock Text="¿Cómo quieres jugar?" Style="{StaticResource Titulo}"/>
-          <UniformGrid Columns="2" Margin="-4,0,-4,20">
+          <UniformGrid Columns="2" Margin="-4,0,-4,16">
             <RadioButton x:Name="Ventana" Content="Ventana" GroupName="m" Style="{StaticResource Eleccion}" Margin="4,0"/>
             <RadioButton x:Name="Completa" Content="Pantalla completa" GroupName="m" Style="{StaticResource Eleccion}" Margin="4,0"/>
           </UniformGrid>
 
           <TextBlock Text="Perfil" Style="{StaticResource Titulo}"/>
-          <UniformGrid Rows="1" Margin="-4,0,-4,20">
+          <UniformGrid Rows="1" Margin="-4,0,-4,16">
             <RadioButton x:Name="Ahorro" GroupName="p" Style="{StaticResource Eleccion}" HorizontalContentAlignment="Left" Margin="4,0">
               <StackPanel><TextBlock Text="Ahorro" Foreground="#A3ADBE"/><TextBlock x:Name="AhorroFps" FontSize="20" FontWeight="SemiBold"/>
                 <TextBlock x:Name="AhorroRes" Style="{StaticResource Nota}"/><TextBlock Text="Menos calor y ruido" Style="{StaticResource Nota}"/></StackPanel>
@@ -246,7 +307,7 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
               </DockPanel>
             </StackPanel>
           </UniformGrid>
-          <TextBlock x:Name="Consejo" Style="{StaticResource Nota}" Margin="0,8,0,20"/>
+          <TextBlock x:Name="Consejo" Style="{StaticResource Nota}" Margin="0,6,0,14"/>
 
           <StackPanel x:Name="Extras" Visibility="Collapsed">
             <TextBlock Text="Opciones extra" Style="{StaticResource Titulo}"/>
@@ -267,24 +328,6 @@ trap { [void][Windows.MessageBox]::Show("$_", 'Optimizador de Matrix DMO'); exit
       </ScrollViewer>
     </DockPanel>
 
-    <!-- Derecha: resultado, en lugar de los ajustes -->
-    <DockPanel x:Name="Resultado" Grid.Column="1" Visibility="Collapsed">
-      <Border DockPanel.Dock="Bottom" Padding="26,14,26,18" BorderBrush="#262D3B" BorderThickness="0,1,0,0">
-        <DockPanel>
-          <Button x:Name="Volver" DockPanel.Dock="Left" Content="Volver a los ajustes" Style="{StaticResource Boton}"/>
-          <Grid>
-            <Button x:Name="Jugar" Content="Abrir Matrix DMO" Style="{StaticResource Principal}" Margin="10,0,0,0"/>
-            <Button x:Name="Confirmar" Style="{StaticResource Principal}" Margin="10,0,0,0" Visibility="Collapsed"/>
-          </Grid>
-        </DockPanel>
-      </Border>
-      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-        <StackPanel Margin="26,22,26,16">
-          <TextBlock x:Name="Cabecera" FontSize="23" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,14"/>
-          <TextBlock x:Name="Texto" TextWrapping="Wrap" LineHeight="25"/>
-        </StackPanel>
-      </ScrollViewer>
-    </DockPanel>
   </Grid>
 </Window>
 '@
@@ -300,9 +343,18 @@ foreach ($n in $xaml.SelectNodes('//*[@*[local-name()="Name"]]')) {
     $id = $n.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml')
     if ($id) { $ui[$id] = $ventana.FindName($id) }   # las piezas internas de las plantillas quedan en $null
 }
+$Luz = New-Object Windows.Media.SolidColorBrush   # el color de la consola: cambia en todas sus piezas a la vez
+$ui.Aro.Stroke = $Luz
+1..32 | ForEach-Object {
+    $s = New-Object Windows.Shapes.Rectangle
+    $s.Margin = '1.5,0'; $s.RenderTransform = New-Object Windows.Media.SkewTransform -20, 0
+    [void]$ui.Segmentos.Children.Add($s)
+}
 $ui.Version.Text = "Versión $Version"
 $ventana.Title = "Optimizador de Matrix DMO $Version"
-$estado = @{ Equipo = $null; Rec = $null; Exe = $null; Fps = 60; Perfiles = @(); Ocupado = $false; Nueva = $null; AlConfirmar = $null }
+$estado = @{ Equipo = $null; Rec = $null; Exe = $null; Fps = 60; Perfiles = @(); Ocupado = $false; Nueva = $null; AlConfirmar = $null
+    Trabajando = $false; Cerrar = $false; Reposo = $true; Cuadro = $null
+    Animar = -not $SoloCrear -and [Windows.SystemParameters]::ClientAreaAnimation }   # respeta "Efectos de animación" de Windows
 
 function Update-Botones {
     $modo = $ui.Ventana.IsChecked -or $ui.Completa.IsChecked
@@ -312,12 +364,14 @@ function Update-Botones {
     $ui.Restaurar.IsEnabled = Test-Path -LiteralPath $ArchivoBackup
     $ui.Fabrica.IsEnabled = [bool]($estado.Equipo -and $estado.Exe)
     $ui.VSync.IsEnabled = [bool]$ui.Completa.IsChecked
+    if ($estado.Trabajando) { $ui.Aplicar.IsEnabled = $ui.Restaurar.IsEnabled = $ui.Fabrica.IsEnabled = $false }
+    $ui.Reflejo.Visibility = if ($ui.Aplicar.IsEnabled) { 'Visible' } else { 'Collapsed' }
 }
 
 function Update-NotaModoJuego {
     $si = $ui.ModoJuego.IsChecked
     $ui.NotaModoJuego.Text = if ($si) { 'Da prioridad al juego frente a otros programas. Vale para todos tus juegos.' }
-        elseif ((Get-ModoJuego) -eq 0) { 'Está apagado en tu PC. Actívalo para dar prioridad al juego. Vale para todos tus juegos.' }
+        elseif ((Get-ModoJuego) -eq 0) { 'Está apagado en tu PC. Actívalo: da prioridad al juego. Vale para todos tus juegos.' }
         else { 'Se apagará al pulsar Aplicar. Vale para todos tus juegos.' }
     $ui.NotaModoJuego.Foreground = if ($si) { '#A3ADBE' } else { '#FFC670' }
 }
@@ -333,7 +387,7 @@ function Update-Extras {
     $ui.Extras.Visibility = 'Visible'
     $ui.ModoJuego.IsChecked = (Get-ModoJuego) -ne 0
     Update-NotaModoJuego
-    $ui.NotaNitidez.Text = "Tu Windows amplía todo al $($e.Escala) % y eso puede emborronar el juego. Los textos del juego pueden verse más pequeños."
+    $ui.NotaNitidez.Text = "Evita que Windows, al $($e.Escala) %, emborrone el juego. Sus textos pueden salir más pequeños."
     $ui.Nitidez.IsChecked = $false; $ui.Energia.IsChecked = $false; $ui.VSync.IsChecked = $false
     if (-not $estado.Exe) { return }
     try {
@@ -377,20 +431,212 @@ function Set-Perfil([string]$Nombre) {
     Set-Fps $p.Fps
 }
 
-function Show-Ajustes { $ui.Resultado.Visibility = 'Collapsed'; $ui.Ajustes.Visibility = 'Visible' }
+# ---------- Consola ----------
 
-function Show-Resultado([string]$Cabecera, [string]$Texto, [string]$Color = '#EEF1F6', [switch]$Jugar, [string]$Confirmar, [scriptblock]$AlConfirmar) {
-    $ui.Cabecera.Text = $Cabecera
-    $ui.Cabecera.Foreground = $Color
-    $ui.Texto.Text = $Texto
-    $ui.Jugar.Visibility = if ($Jugar -and (Test-Path -LiteralPath (Get-RutaLauncher))) { 'Visible' } else { 'Collapsed' }
-    $ui.Confirmar.Content = $Confirmar
-    $estado.AlConfirmar = $AlConfirmar
-    $ui.Confirmar.Visibility = if ($Confirmar) { 'Visible' } else { 'Collapsed' }
-    $ui.Volver.Content = if ($Confirmar) { 'Cancelar' } else { 'Volver a los ajustes' }
-    $ui.Ajustes.Visibility = 'Collapsed'
-    $ui.Resultado.Visibility = 'Visible'
+$Tono = @{ Trabajo = '#6FE3F5'; Aviso = '#FFC670'; Bien = '#7BD88F'; Mal = '#FF8A80'; Texto = '#EEF1F6' }
+$Apagado = New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString('#1B2530'))
+
+$reloj = New-Object Windows.Threading.DispatcherTimer
+$reloj.Add_Tick({ $reloj.Stop(); $estado.Cuadro.Continue = $false })
+
+function Wait-Cuadro([int]$Ms) {
+    # Espera sin congelar la ventana.
+    if (-not $estado.Animar -or $estado.Cerrar) { return }
+    $estado.Cuadro = New-Object Windows.Threading.DispatcherFrame
+    $reloj.Interval = [timespan]::FromMilliseconds($Ms)
+    $reloj.Start()
+    [Windows.Threading.Dispatcher]::PushFrame($estado.Cuadro)
+}
+
+function New-Animacion([double]$De, [double]$A, [double]$Segundos, [switch]$Siempre) {
+    $x = New-Object Windows.Media.Animation.DoubleAnimation $De, $A, ([Windows.Duration][timespan]::FromSeconds($Segundos))
+    if ($Siempre) { $x.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever }
+    [Windows.Media.Animation.Timeline]::SetDesiredFrameRate($x, 30)
+    $x
+}
+
+function Update-Efectos {
+    $vivo = $estado.Animar -and $ventana.WindowState -ne 'Minimized' -and ($ventana.IsActive -or $estado.Trabajando)
+    $giro = $ui.Giro.Angle % 360
+    $ui.Giro.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $(if ($vivo) { New-Animacion $giro ($giro + 360) $(if ($estado.Trabajando) { 1.8 } else { 14 }) -Siempre }))
+    $ui.Giro.Angle = $giro
+
+    $ui.Rayo.Visibility = if ($vivo -and $estado.Trabajando) { 'Visible' } else { 'Collapsed' }
+    $ui.RayoY.BeginAnimation([Windows.Media.TranslateTransform]::YProperty, $(if ($vivo -and $estado.Trabajando) { New-Animacion -40 260 1.4 -Siempre }))
+
+    $luz = $null
+    if ($vivo -and -not $estado.Trabajando) {
+        # Cruza el boton en un segundo y descansa tres.
+        $luz = New-Object Windows.Media.Animation.DoubleAnimationUsingKeyFrames
+        foreach ($k in @(0, -80), @(1, 640), @(4, 640)) { [void]$luz.KeyFrames.Add((New-Object Windows.Media.Animation.LinearDoubleKeyFrame $k[1], ([Windows.Media.Animation.KeyTime][timespan]::FromSeconds($k[0])))) }
+        $luz.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
+        [Windows.Media.Animation.Timeline]::SetDesiredFrameRate($luz, 30)
+    }
+    $ui.ReflejoX.BeginAnimation([Windows.Media.TranslateTransform]::XProperty, $luz)
+}
+
+function Set-Tono([string]$Color) {
+    $c = [Windows.Media.ColorConverter]::ConvertFromString($Color)
+    $a = if ($estado.Animar) { New-Object Windows.Media.Animation.ColorAnimation $c, ([Windows.Duration][timespan]::FromSeconds(0.3)) }
+    $Luz.BeginAnimation([Windows.Media.SolidColorBrush]::ColorProperty, $a); $Luz.Color = $c
+    $ui.Halo.BeginAnimation([Windows.Media.Effects.DropShadowEffect]::ColorProperty, $a); $ui.Halo.Color = $c
+}
+
+function Set-Progreso([double]$P) {
+    $n = [math]::Round($P * $ui.Segmentos.Children.Count)
+    for ($i = 0; $i -lt $ui.Segmentos.Children.Count; $i++) { $ui.Segmentos.Children[$i].Fill = if ($i -lt $n) { $Luz } else { $Apagado } }
+    # El trazo se mide en grosores: la vuelta completa es pi x 74 / 6.
+    $ui.Arco.StrokeDashArray = New-Object Windows.Media.DoubleCollection (, [double[]](($P * [math]::PI * 74 / 6), 100))
+}
+
+function Set-Centro([string]$Texto, [string]$Unidad) {
+    $ui.Centro.Text = $Texto
+    $ui.Unidad.Text = $Unidad
+    $ui.Unidad.Visibility = if ($Unidad) { 'Visible' } else { 'Collapsed' }
+}
+
+function New-Texto([string]$Color, [string]$Texto) {
+    $x = New-Object Windows.Controls.TextBlock
+    $x.FontFamily = 'Consolas'; $x.FontSize = 12.5; $x.LineHeight = 19; $x.TextWrapping = 'Wrap'
+    $x.Foreground = $Color; $x.Text = $Texto
+    $x
+}
+
+function Get-Revuelto([string]$Texto, [int]$Listas) {
+    # Las primeras letras ya se leen; las siguientes salen revueltas.
+    $fin = [math]::Min($Texto.Length, $Listas + 5)
+    $Texto.Substring(0, [math]::Min($Listas, $Texto.Length)) + -join $(for ($i = $Listas; $i -lt $fin; $i++) { '01<>/#*+=:'[(Get-Random 10)] })
+}
+
+function Add-Linea([string]$Texto, [string]$Color = $Tono.Texto) {
+    $x = New-Texto $Color ''
+    [void]$ui.Lineas.Children.Add($x)
+    if ($estado.Animar) {
+        $salto = [math]::Max(3, $Texto.Length / 12)
+        for ($i = 0; $i -lt $Texto.Length; $i += $salto) { $x.Text = Get-Revuelto $Texto $i; $ui.Rollo.ScrollToEnd(); Wait-Cuadro 16 }
+    }
+    $x.Text = $Texto
+    $ui.Rollo.ScrollToEnd()
+}
+
+function Add-Paso($Paso, [double]$De, [double]$A) {
+    # El paso ya esta hecho cuando llega aqui: solo se cuenta como salio.
+    $signo, $color = switch ($Paso.Estado) { 'ok' { 'OK', $Tono.Bien } 'manual' { '>>', $Tono.Aviso } default { '✖', $Tono.Mal } }
+    $g = New-Object Windows.Controls.Grid
+    foreach ($w in '22', '130', '*') { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = [Windows.GridLength](New-Object Windows.GridLengthConverter).ConvertFromString($w); $g.ColumnDefinitions.Add($c) }
+    $piezas = (New-Texto $color $signo), (New-Texto '#A3ADBE' $Paso.Nombre), (New-Texto $(if ($Paso.Estado -eq 'ok') { $Tono.Texto } else { $color }) '')
+    for ($i = 0; $i -lt 3; $i++) { [Windows.Controls.Grid]::SetColumn($piezas[$i], $i); [void]$g.Children.Add($piezas[$i]) }
+    [void]$ui.Lineas.Children.Add($g)
+    if ($estado.Animar) {
+        for ($k = 1; $k -le 9; $k++) {
+            $p = $De + ($A - $De) * $k / 9
+            Set-Progreso $p; Set-Centro "$([math]::Round($p * 100))" '%'
+            $piezas[2].Text = Get-Revuelto $Paso.Detalle ([int]($Paso.Detalle.Length * $k / 9))
+            $ui.Rollo.ScrollToEnd()
+            Wait-Cuadro 24
+        }
+    }
+    $piezas[2].Text = $Paso.Detalle
+    Set-Progreso $A; Set-Centro "$([math]::Round($A * 100))" '%'
+    $ui.Rollo.ScrollToEnd()
+}
+
+function Update-Cuerpo {
+    # En pantallas bajas, la consola en reposo se pliega para dejar sitio a los ajustes.
+    $ui.Cuerpo.Visibility = if ($estado.Reposo -and $ventana.ActualHeight -lt 900) { 'Collapsed' } else { 'Visible' }
+}
+
+function Reset-Consola([string]$Tarea, [string]$Situacion, [string]$Color, [string]$Centro, [switch]$Reposo) {
+    $estado.AlConfirmar = $null
+    $estado.Reposo = [bool]$Reposo
+    $ui.Lineas.Children.Clear()
+    foreach ($b in 'Jugar', 'Confirmar', 'Volver') { $ui[$b].Visibility = 'Collapsed' }
+    $ui.Tarea.Text = $Tarea
+    $ui.Situacion.Text = $Situacion
+    $ui.Marco.BorderBrush = if ($Reposo) { '#28404B' } else { $Luz }
+    $ui.Halo.Opacity = if ($Reposo) { 0 } else { 0.5 }
+    Set-Tono $Color
+    Set-Progreso 0
+    Set-Centro $Centro
+    Update-Cuerpo
+}
+
+function Set-Mensaje([string]$Texto) { [Windows.Automation.AutomationProperties]::SetName($ui.Consola, $Texto) }   # para lectores de pantalla
+
+function Show-Botones([switch]$Jugar, [string]$Confirmar) {
+    if ($Jugar -and (Test-Path -LiteralPath (Get-RutaLauncher))) { $ui.Jugar.Visibility = 'Visible' }
+    if ($Confirmar) { $ui.Confirmar.Content = $Confirmar; $ui.Confirmar.Visibility = 'Visible' }
+    $ui.Volver.Content = if ($Confirmar) { 'Cancelar' } else { 'Cerrar' }
+    $ui.Volver.Visibility = 'Visible'
     [void]$ui.Volver.Focus()
+}
+
+function Show-Reposo {
+    Reset-Consola 'consola' 'en espera' $Tono.Trabajo '--' -Reposo
+    $t = if (-not $estado.Equipo) { 'Detectando tu PC...' } elseif (-not $estado.Exe) { 'Pulsa «Cambiar carpeta» y elige el juego.' } else { 'Elige tus ajustes y pulsa Aplicar.' }
+    [void]$ui.Lineas.Children.Add((New-Texto $Tono.Texto "> $t"))
+    Set-Mensaje $t
+}
+
+function Show-Aviso([string]$Titulo, [string]$Texto, [string]$Color = $Tono.Aviso) {
+    Reset-Consola 'aviso' 'detenido' $Color '!'
+    Set-Mensaje $Titulo
+    Add-Linea "> $Titulo" $Color
+    Add-Linea $Texto
+    Show-Botones
+}
+
+function Show-Pregunta([string]$Tarea, [string]$Titulo, [string[]]$Texto, [string]$Aviso, [string]$Confirmar, [scriptblock]$AlConfirmar) {
+    Reset-Consola $Tarea 'esperando tu respuesta' $Tono.Aviso '?'
+    Set-Mensaje $Titulo
+    foreach ($l in @("> $Titulo") + $Texto) { [void]$ui.Lineas.Children.Add((New-Texto $(if ($l[0] -eq '>') { $Tono.Aviso } else { $Tono.Texto }) $l)) }
+    if ($Aviso) { [void]$ui.Lineas.Children.Add((New-Texto $Tono.Mal $Aviso)) }
+    $ui.Rollo.ScrollToTop()
+    Show-Botones -Confirmar $Confirmar
+    $estado.AlConfirmar = $AlConfirmar
+}
+
+function Show-Final([string]$Titulo, [string]$Color = $Tono.Bien, [string[]]$Mas, [int]$Fps, [switch]$Jugar) {
+    $bien = $Color -eq $Tono.Bien
+    Set-Progreso 1
+    Set-Tono $Color
+    $ui.Situacion.Text = if ($bien) { 'listo' } else { 'revisa esto' }
+    if ($estado.Animar) { $ui.Destello.Fill = $Color; $ui.Destello.BeginAnimation([Windows.UIElement]::OpacityProperty, (New-Animacion 0.35 0 0.7)) }
+    if ($bien -and $Fps) {
+        if ($estado.Animar) { for ($k = 1; $k -lt 12; $k++) { Set-Centro "$([math]::Round($Fps * $k / 12))" 'FPS'; Wait-Cuadro 24 } }
+        Set-Centro "$Fps" 'FPS'
+    }
+    else { Set-Centro $(if ($bien) { 'OK' } else { '!' }) }
+    Set-Mensaje $Titulo
+    Add-Linea "> $Titulo" $Color
+    foreach ($l in $Mas) { if ($l) { Add-Linea $l } }
+    Show-Botones -Jugar:$Jugar
+}
+
+function Invoke-Trabajo([string]$Tarea, [string]$Inicio, [int]$Total, [string]$SiFalla, [scriptblock]$Hacer, [scriptblock]$AlTerminar) {
+    # $Hacer entrega cada paso en cuanto lo termina; la consola lo muestra antes de que empiece el siguiente.
+    $estado.Trabajando = $true
+    Update-Botones
+    try {
+        Reset-Consola $Tarea 'trabajando' $Tono.Trabajo '0'
+        Update-Efectos
+        Add-Linea "> $Inicio" $Tono.Trabajo
+        $hechos = @()
+        & $Hacer | ForEach-Object {
+            $n = $hechos.Count
+            $hechos += $_
+            Add-Paso $_ ([math]::Min(1, $n / $Total)) ([math]::Min(1, ($n + 1) / $Total))
+        }
+        & $AlTerminar $hechos
+    }
+    catch { Show-Final $SiFalla $Tono.Mal $_.Exception.Message }
+    finally {
+        $estado.Trabajando = $false
+        Update-NotaModoJuego
+        Update-Botones
+        Update-Efectos
+        if ($estado.Cerrar) { $ventana.Close() }
+    }
 }
 
 function Update-Basura {
@@ -406,6 +652,7 @@ function Get-RutaLauncher { if ($estado.Exe) { Join-Path (Split-Path $estado.Exe
 
 function Set-Juego([string]$Exe) {
     $estado.Exe = $Exe
+    if ($estado.Reposo -or $estado.AlConfirmar) { Show-Reposo }   # una pregunta pendiente era sobre la carpeta anterior
     # Solo las dos ultimas carpetas; la ruta completa sale al pasar el raton.
     $ui.Ruta.Text = if ($Exe) { ((Split-Path $Exe) -split '\\' | Select-Object -Last 2) -join '\' } else { "No lo encontré. Pulsa «Cambiar carpeta» y elige $ExeJuego." }
     $ui.Ruta.ToolTip = if ($Exe) { Split-Path $Exe } else { $null }
@@ -474,7 +721,7 @@ $ui.Equilibrado.Add_Checked({ Set-Perfil 'Equilibrado' })
 $ui.Calidad.Add_Checked({ Set-Perfil 'Calidad' })
 $ui.Ventana.Add_Checked({ Update-Botones })
 $ui.Completa.Add_Checked({ Update-Botones })
-$ui.Volver.Add_Click({ Update-NotaModoJuego; Show-Ajustes })
+$ui.Volver.Add_Click({ Show-Reposo })
 $ui.ModoJuego.Add_Click({ Update-NotaModoJuego })
 $ui.Novedades.Add_Click({ Start-Process "$Repo/releases/latest" })
 
@@ -522,7 +769,10 @@ function Start-Juego { Start-Process explorer.exe "`"$(Get-RutaLauncher)`"" }   
 
 $ui.Jugar.Add_Click({
     Start-Juego
-    Show-Resultado 'Abriendo Matrix DMO' "Esta ventana se queda abierta. Puedes minimizarla mientras juegas.`n`nPara restaurar o cambiar algo, cierra antes el juego y su launcher."
+    $ui.Jugar.Visibility = 'Collapsed'
+    Set-Mensaje 'Abriendo Matrix DMO'
+    Add-Linea '> Abriendo Matrix DMO...' $Tono.Trabajo
+    Add-Linea 'Esta ventana se queda abierta. Puedes minimizarla.'
 })
 
 $ui.Buscar.Add_Click({
@@ -533,115 +783,106 @@ $ui.Buscar.Add_Click({
     if ($d.ShowDialog($ventana)) { Set-Juego $d.FileName; Update-Botones }
 })
 
-function Format-Pasos($Pasos) {
-    $lineas = foreach ($p in $Pasos) {
-        $marca = switch ($p.Estado) { 'ok' { '✔' } 'manual' { '➜' } default { '✖' } }
-        "$marca  $($p.Nombre): $($p.Detalle)"
-    }
-    $lineas -join "`n"
+function Test-Libre([string]$Exe, [string]$Boton) {
+    if (-not (Test-JuegoAbierto $Exe)) { return $true }
+    Show-Aviso 'El juego está abierto' "Cierra el juego y su launcher y pulsa $Boton otra vez."
+    $false
 }
 
 $ui.Aplicar.Add_Click({
-    if (Test-JuegoAbierto $estado.Exe) {
-        Show-Resultado 'El juego está abierto' 'Cierra el juego y su launcher, vuelve a los ajustes y pulsa Aplicar otra vez.' '#FFC670'
-        return
+    if ($estado.Trabajando -or -not (Test-Libre $estado.Exe 'Aplicar')) { return }
+    $r = $ui.Res.SelectedItem
+    $completa, $nitidez, $energia, $vsync, $modo = 'Completa', 'Nitidez', 'Energia', 'VSync', 'ModoJuego' | ForEach-Object { [bool]$ui[$_].IsChecked }
+    $total = 3 + $nitidez + $energia + ($vsync -and $completa) + ($modo -ne ((Get-ModoJuego) -ne 0))
+    Invoke-Trabajo 'aplicar' 'Aplicando los cambios...' $total 'No se pudo aplicar' {
+        Invoke-Aplicar $estado.Equipo $estado.Exe $r.Ancho $r.Alto $completa $estado.Fps $nitidez $energia $vsync $modo
+    } {
+        param($Pasos)
+        if ($Pasos.Estado -contains 'error') { Show-Final 'Algo no se pudo aplicar' $Tono.Aviso 'Lo demás sí quedó guardado.' }
+        elseif ($Pasos.Estado -contains 'manual') { Show-Final 'Falta un paso a mano' $Tono.Aviso (Get-PasosAmd $estado.Fps) -Jugar }
+        else { Show-Final 'Listo para jugar' -Fps $estado.Fps -Jugar }
     }
-    $ventana.Cursor = 'Wait'
-    try {
-        $r = $ui.Res.SelectedItem
-        $pasos = @(Invoke-Aplicar $estado.Equipo $estado.Exe $r.Ancho $r.Alto ([bool]$ui.Completa.IsChecked) $estado.Fps ([bool]$ui.Nitidez.IsChecked) ([bool]$ui.Energia.IsChecked) ([bool]$ui.VSync.IsChecked) ([bool]$ui.ModoJuego.IsChecked))
-        $t = Format-Pasos $pasos
-        if ($pasos.Estado -contains 'manual') { $t += "`n`n" + (Get-PasosAmd $estado.Fps) }
-        if ($pasos.Estado -contains 'error') { Show-Resultado 'Algo no se pudo aplicar' "$t`n`nLo demás sí quedó guardado." '#FFC670' }
-        elseif ($pasos.Estado -contains 'manual') { Show-Resultado 'Falta un paso a mano' $t '#FFC670' -Jugar }
-        else { Show-Resultado 'Listo para jugar' $t -Jugar }
-    } catch { Show-Resultado 'No se pudo aplicar' $_.Exception.Message '#FF8A80' }
-    finally { $ventana.Cursor = $null; Update-Botones }
 })
 
 $ui.Restaurar.Add_Click({
-    try {
-        $b = Get-Content -LiteralPath $ArchivoBackup -Raw -Encoding UTF8 | ConvertFrom-Json
-        if (Test-JuegoAbierto $b.Exe) { Show-Resultado 'El juego está abierto' 'Cierra el juego y su launcher, vuelve a los ajustes y pulsa Restaurar otra vez.' '#FFC670'; return }
-        Invoke-Restaurar
-        $t = 'Todo está como antes de usar el optimizador.'
-        if ($b.Marca -eq 'AMD') { $t += "`n`nSi activaste Radeon Chill, desactívalo en AMD Software." }
+    if ($estado.Trabajando) { return }
+    try { $b = Get-Content -LiteralPath $ArchivoBackup -Raw -Encoding UTF8 | ConvertFrom-Json }
+    catch { Show-Aviso 'No se pudo restaurar' $_.Exception.Message $Tono.Mal; return }
+    if (-not (Test-Libre $b.Exe 'Restaurar')) { return }
+    Invoke-Trabajo 'restaurar' 'Restaurando lo que tenías...' (4 + ($null -ne $b.ModoJuego)) 'No se pudo restaurar' { Invoke-Restaurar } {
+        param($Pasos)
         Update-Extras
-        Show-Resultado 'Restaurado' $t
-    } catch { Show-Resultado 'No se pudo restaurar' $_.Exception.Message '#FF8A80' }
-    Update-Botones
+        if ($Pasos.Estado -contains 'error') { Show-Final 'Algo no se pudo restaurar' $Tono.Aviso 'Pulsa Restaurar para intentarlo otra vez.' }
+        else { Show-Final 'Restaurado' -Mas 'Todo está como antes de usar el optimizador.' }
+    }
 })
 
 $ui.Fabrica.Add_Click({
-    Show-Resultado '¿Dejar el juego como recién instalado?' @"
-Matrix DMO quedará con su configuración original:
-•  Imagen: 1024 x 768 en pantalla completa
-•  Gráfica: la que elija Windows
-•  Sin límite de FPS y sin opciones extra
-
-No borra tu cuenta ni las opciones de dentro del juego.
-
-Si te arrepientes, pulsa Restaurar: vuelve a lo que tenías antes de usar el optimizador.
-"@ -Confirmar 'Sí, dejar de fábrica' -AlConfirmar { Invoke-ClicFabrica }
+    if ($estado.Trabajando) { return }
+    Show-Pregunta 'dejar de fábrica' '¿Dejar el juego como recién instalado?' @(
+        'Imagen: 1024 x 768 en pantalla completa'
+        'Gráfica: la que elija Windows'
+        'Sin límite de FPS y sin opciones extra'
+        'No borra tu cuenta ni las opciones de dentro del juego.'
+        'Si te arrepientes, pulsa Restaurar: vuelve a lo que tenías antes de usar el optimizador.'
+    ) -Confirmar 'Sí, dejar de fábrica' -AlConfirmar { Invoke-ClicFabrica }
 })
 
-$ui.Confirmar.Add_Click({ if ($estado.AlConfirmar) { & $estado.AlConfirmar } })
+$ui.Confirmar.Add_Click({ if ($estado.AlConfirmar -and -not $estado.Trabajando) { & $estado.AlConfirmar } })
 
 function Invoke-ClicFabrica {
-    if (Test-JuegoAbierto $estado.Exe) {
-        Show-Resultado 'El juego está abierto' 'Cierra el juego y su launcher, vuelve a los ajustes y pulsa Dejar de fábrica otra vez.' '#FFC670'
-        return
-    }
-    $ventana.Cursor = 'Wait'
-    try {
-        $pasos = @(Invoke-Fabrica $estado.Equipo $estado.Exe)
-        $t = Format-Pasos $pasos
+    if (-not (Test-Libre $estado.Exe '«Dejar de fábrica»')) { return }
+    Invoke-Trabajo 'dejar de fábrica' 'Dejando el juego de fábrica...' 4 'No se pudo dejar de fábrica' { Invoke-Fabrica $estado.Equipo $estado.Exe } {
+        param($Pasos)
         Update-Extras
-        if ($pasos.Estado -contains 'error') { Show-Resultado 'Algo no se pudo cambiar' "$t`n`nLo demás sí quedó de fábrica." '#FFC670' }
-        else { Show-Resultado 'El juego está de fábrica' $t -Jugar }
-    } catch { Show-Resultado 'No se pudo dejar de fábrica' $_.Exception.Message '#FF8A80' }
-    finally { $ventana.Cursor = $null; Update-Botones }
+        if ($Pasos.Estado -contains 'error') { Show-Final 'Algo no se pudo cambiar' $Tono.Aviso 'Lo demás sí quedó de fábrica.' }
+        else { Show-Final 'El juego está de fábrica' -Jugar }
+    }
 }
 
 $ui.Limpiar.Add_Click({
+    if ($estado.Trabajando) { return }
     Update-Basura
     $b = Get-Basura $estado.Exe
     if (-not $b -or -not $b.Total) { return }
-    Show-Resultado '¿Limpiar los archivos basura?' @"
-Se borrarán $($b.Total) archivos de la carpeta «crashs» del juego y liberarás $(Format-Peso $b.Bytes).
-
-Son informes que el juego guarda cuando falla o se queda colgado. No hacen falta para jugar y no se borra nada más.
-
-Si el equipo del juego te pidió alguno para revisar un fallo, envíaselo antes.
-
-Esto no se puede deshacer, tampoco con Restaurar.
-"@ -Confirmar 'Sí, limpiar' -AlConfirmar { Invoke-ClicLimpiar }
+    Show-Pregunta 'limpiar archivos basura' '¿Limpiar los archivos basura?' @(
+        "Se borrarán $($b.Total) archivos de «crashs»: $(Format-Peso $b.Bytes)."
+        'Son informes que el juego guarda cuando falla. No hacen falta para jugar y no se borra nada más.'
+        'Si el equipo del juego te pidió alguno, envíaselo antes.'
+    ) 'Esto no se puede deshacer, tampoco con Restaurar.' 'Sí, limpiar' { Invoke-ClicLimpiar }
 })
 
 function Invoke-ClicLimpiar {
-    if (Test-JuegoAbierto $estado.Exe) {
-        Show-Resultado 'El juego está abierto' 'Cierra el juego y su launcher, y pulsa Limpiar archivos basura otra vez.' '#FFC670'
-        return
-    }
-    $ventana.Cursor = 'Wait'
-    try {
+    if (-not (Test-Libre $estado.Exe '«Limpiar archivos basura»')) { return }
+    Invoke-Trabajo 'limpiar archivos basura' 'Limpiando la carpeta crashs...' 2 'No se pudo limpiar' {
         $r = Clear-Basura $estado.Exe
-        $t = "Borré $($r.Borrados) archivos y liberaste $(Format-Peso $r.Bytes)."
-        if ($r.Fallos) { Show-Resultado 'Quedaron archivos sin borrar' "$t`n`nNo pude borrar $($r.Fallos). Reinicia el PC e inténtalo otra vez." '#FFC670' }
-        else { Show-Resultado 'Carpeta limpia' "$t`n`nEl juego creará informes nuevos si vuelve a fallar. Puedes limpiarlos aquí cuando quieras." }
-    } catch { Show-Resultado 'No se pudo limpiar' $_.Exception.Message '#FF8A80' }
-    finally { $ventana.Cursor = $null; Update-Basura }
+        New-Paso 'Archivos borrados' 'ok' "$($r.Borrados)"
+        New-Paso 'Espacio liberado' 'ok' (Format-Peso $r.Bytes)
+        if ($r.Fallos) { New-Paso 'Sin borrar' 'error' "$($r.Fallos)" }
+    } {
+        param($Pasos)
+        if ($Pasos.Estado -contains 'error') { Show-Final 'Quedaron archivos sin borrar' $Tono.Aviso 'Reinicia el PC e inténtalo otra vez.' }
+        else { Show-Final 'Carpeta limpia' -Mas 'El juego creará informes nuevos si vuelve a fallar.' }
+    }
+    Update-Basura
 }
 
 # La ventana se queda abierta mientras se juega: al volver a ella, el peso puede haber cambiado.
-$ventana.Add_Activated({ Update-Basura })
+$ventana.Add_Activated({ Update-Basura; Update-Efectos })
+# Sin la ventana delante no hay animaciones: no gastan grafica mientras se juega.
+$ventana.Add_Deactivated({ Update-Efectos })
+$ventana.Add_StateChanged({ Update-Efectos })
+$ventana.Add_SizeChanged({ Update-Cuerpo })
+$ventana.Add_PreviewKeyDown({ if ($estado.Trabajando) { $_.Handled = $true } })
+$ventana.Add_Closing({ if ($estado.Trabajando) { $_.Cancel = $true; $estado.Cerrar = $true } })   # termina los pasos y luego cierra
 
+Show-Reposo
 Update-Botones
 if ($SoloCrear) { return }
 
 $ventana.Add_ContentRendered({
     try { Set-Equipo (Get-Equipo); Set-Juego (Find-Juego) }
-    catch { Show-Resultado 'No pude leer los datos del equipo' $_.Exception.Message '#FF8A80' }
+    catch { Show-Aviso 'No pude leer los datos del equipo' $_.Exception.Message $Tono.Mal }
     Update-Botones
 })
 [void]$ventana.ShowDialog()

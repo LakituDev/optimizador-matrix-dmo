@@ -4,7 +4,7 @@ if (-not ('MatrixDmo.Pantalla' -as [type])) {
     Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Nativo.cs')))
 }
 
-$Version        = '0.3.3'
+$Version        = '0.4.0'
 $Repo           = 'https://github.com/LakituDev/optimizador-matrix-dmo'
 $ExeJuego       = 'Jogadores.exe'
 $PerfilNvidia   = 'Matrix DMO'
@@ -399,7 +399,7 @@ function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$P
     try {
         if (-not (Test-Path $ClaveGpu)) { New-Item $ClaveGpu -Force | Out-Null }
         New-ItemProperty $ClaveGpu -Name $Exe -Value 'GpuPreference=2;' -PropertyType String -Force | Out-Null
-        New-Paso 'Gráfica' 'ok' $Equipo.Gpu.Nombre
+        New-Paso 'Gráfica' 'ok' ($Equipo.Gpu.Nombre -replace '^(NVIDIA|AMD|Intel(\(R\))?) ')
     } catch { New-Paso 'Gráfica' 'error' $_.Exception.Message }
 
     if ($marca -eq 'AMD') {
@@ -410,7 +410,7 @@ function Invoke-Aplicar($Equipo, [string]$Exe, [int]$Ancho, [int]$Alto, [bool]$P
     }
 
     try {
-        if ($Nitidez) { Set-Nitidez $Exe; New-Paso 'Imagen nítida' 'ok' 'Windows ya no estira la ventana del juego' }
+        if ($Nitidez) { Set-Nitidez $Exe; New-Paso 'Imagen nítida' 'ok' 'Windows ya no estira el juego' }
         else { Set-Capas $Exe $b.Extras.Capas }
     } catch { New-Paso 'Imagen nítida' 'error' $_.Exception.Message }
 
@@ -467,31 +467,35 @@ function Invoke-Fabrica($Equipo, [string]$Exe) {
 
     # El Modo de juego es de todo Windows: solo se devuelve si lo cambio este programa.
     try {
-        if ($null -ne $b.ModoJuego) { Set-ModoJuego $b.ModoJuego; New-Paso 'Modo de juego de Windows' 'ok' 'Como lo tenías' }
-    } catch { New-Paso 'Modo de juego de Windows' 'error' $_.Exception.Message }
+        if ($null -ne $b.ModoJuego) { Set-ModoJuego $b.ModoJuego; New-Paso 'Modo de juego' 'ok' 'Como lo tenías' }
+    } catch { New-Paso 'Modo de juego' 'error' $_.Exception.Message }
 }
 
 function Invoke-Restaurar {
     if (-not (Test-Path -LiteralPath $ArchivoBackup)) { throw 'No hay nada que restaurar.' }
     $b = Get-Content -LiteralPath $ArchivoBackup -Raw -Encoding UTF8 | ConvertFrom-Json
-    $fallos = @()
+    $fallos = 0
     try {
         $ini = Get-RutaIni $b.Exe
         if ($b.Ini) { [IO.File]::WriteAllBytes($ini, [Convert]::FromBase64String($b.Ini)) }
         elseif (Test-Path -LiteralPath $ini) { Remove-Item -LiteralPath $ini }
-    } catch { $fallos += "Imagen: $($_.Exception.Message)" }
+        New-Paso 'Imagen' 'ok' 'Como la tenías'
+    } catch { $fallos++; New-Paso 'Imagen' 'error' $_.Exception.Message }
     try {
         if ($b.GpuPref) { New-ItemProperty $ClaveGpu -Name $b.Exe -Value $b.GpuPref -PropertyType String -Force | Out-Null }
         else { (Get-Item $ClaveGpu -ErrorAction SilentlyContinue) | Remove-ItemProperty -Name $b.Exe -ErrorAction SilentlyContinue }
-    } catch { $fallos += "Gráfica: $($_.Exception.Message)" }
-    try { Reset-Limite $b.Marca ((Split-Path $b.Exe -Leaf).ToLower()) $b.Limite $b.Extras }
-    catch { $fallos += "Límite de FPS: $($_.Exception.Message)" }
-    try { if ($b.Extras) { Set-Capas $b.Exe $b.Extras.Capas } }
-    catch { $fallos += "Imagen nítida: $($_.Exception.Message)" }
-    try { if ($null -ne $b.ModoJuego) { Set-ModoJuego $b.ModoJuego } }
-    catch { $fallos += "Modo de juego: $($_.Exception.Message)" }
-    if ($fallos) { throw ($fallos -join "`n") }   # el respaldo se conserva para reintentar
-    Remove-Item -LiteralPath $ArchivoBackup
+        New-Paso 'Gráfica' 'ok' 'Como la tenías'
+    } catch { $fallos++; New-Paso 'Gráfica' 'error' $_.Exception.Message }
+    try {
+        Reset-Limite $b.Marca ((Split-Path $b.Exe -Leaf).ToLower()) $b.Limite $b.Extras
+        if ($b.Marca -eq 'AMD') { New-Paso 'Límite de FPS' 'manual' 'Si activaste Radeon Chill, desactívalo en AMD Software' }
+        else { New-Paso 'Límite de FPS' 'ok' 'Como lo tenías' }
+    } catch { $fallos++; New-Paso 'Límite de FPS' 'error' $_.Exception.Message }
+    try { if ($b.Extras) { Set-Capas $b.Exe $b.Extras.Capas; New-Paso 'Opciones extra' 'ok' 'Como las tenías' } }
+    catch { $fallos++; New-Paso 'Opciones extra' 'error' $_.Exception.Message }
+    try { if ($null -ne $b.ModoJuego) { Set-ModoJuego $b.ModoJuego; New-Paso 'Modo de juego' 'ok' 'Como lo tenías' } }
+    catch { $fallos++; New-Paso 'Modo de juego' 'error' $_.Exception.Message }
+    if (-not $fallos) { Remove-Item -LiteralPath $ArchivoBackup }   # si algo fallo, se conserva para reintentar
 }
 
 # ---------- Actualizar desde GitHub (solo si se pide) ----------
