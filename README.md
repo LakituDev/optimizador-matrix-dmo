@@ -1,6 +1,6 @@
 # Optimizador de Matrix DMO
 
-**Versión 0.4.0** (en pruebas)
+**Versión 0.4.1** (en pruebas)
 
 Detecta tu PC y configura **Matrix DMO** para que vaya fluido sin gastar de más. Funciona en Windows 10 y 11 con gráficas NVIDIA, AMD e Intel.
 
@@ -11,7 +11,7 @@ Detecta tu PC y configura **Matrix DMO** para que vaya fluido sin gastar de más
 3. Abre `Optimizador.cmd`. Si Windows muestra un aviso, pulsa **Más información → Ejecutar de todas formas**. Aparece porque el archivo viene de internet y no está firmado.
 4. Elige **Ventana** o **Pantalla completa**.
 5. Elige un perfil: **Ahorro**, **Equilibrado** o **Calidad**. Si quieres, cambia la resolución o los FPS a tu gusto.
-6. Pulsa **Aplicar**. La consola de abajo te muestra cada cambio y si salió bien. Al terminar, pulsa **Abrir Matrix DMO**.
+6. Pulsa **Aplicar**. La consola de abajo te muestra cada cambio y si salió bien. Al terminar, pulsa **Abrir Matrix DMO**: el optimizador se queda abierto.
 
 Para tener la última versión, pulsa **Buscar actualizaciones** dentro del programa. Si hay una nueva, el mismo botón la instala.
 
