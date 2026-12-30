@@ -4,7 +4,7 @@ if (-not ('MatrixDmo.Pantalla' -as [type])) {
     Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Nativo.cs')))
 }
 
-$Version        = '0.5.0'
+$Version        = '0.5.1'
 $Repo           = 'https://github.com/LakituDev/optimizador-matrix-dmo'
 $ExeJuego       = 'Jogadores.exe'
 $PerfilNvidia   = 'Matrix DMO'
@@ -340,6 +340,13 @@ function Clear-Basura([string]$Exe) {
         }
     }
     $r
+}
+
+function Invoke-Limpiar([string]$Exe) {
+    $r = Clear-Basura $Exe
+    New-Paso 'Archivos borrados' 'ok' "$($r.Borrados)"
+    New-Paso 'Espacio liberado' 'ok' (Format-Peso $r.Bytes)
+    if ($r.Fallos) { New-Paso 'Sin borrar' 'error' "$($r.Fallos)" }
 }
 
 function Format-Peso([long]$Bytes) {
